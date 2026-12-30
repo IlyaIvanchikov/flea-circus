@@ -1,0 +1,1977 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flea Circus</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐕</text></svg>">
+<style>
+  :root { --panel: rgba(255,255,255,0.88); --ink: #2b2420; --muted: #7a6f66; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e8f5fb;
+    font-family: "Comic Sans MS", "Comic Neue", "Chalkboard SE", system-ui, sans-serif; color: var(--ink); }
+  canvas { position: fixed; inset: 0; display: block; }
+  #log { position: fixed; left: 16px; top: 16px; bottom: 16px; width: min(380px, 34vw);
+    background: var(--panel); border-radius: 18px; padding: 14px 16px; box-sizing: border-box;
+    display: flex; flex-direction: column; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.12); }
+  #log h1 { margin: 0; font-size: 22px; }
+  .sub { font-size: 12px; color: var(--muted); }
+  #score { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tile { background: white; border-radius: 12px; padding: 6px 10px; }
+  .tile .big { font-size: 22px; font-weight: 700; } .tile .label { font-size: 11px; color: var(--muted); }
+  .tile.alarm { background: #fff1d6; } .tile.alarm .big { color: #c0560f; }
+  #needs h2, #chat h2 { font-size: 13px; margin: 0 0 4px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #needsList { display: flex; flex-direction: column; gap: 4px; max-height: 24vh; overflow: hidden; }
+  .need { font-size: 14px; background: white; border-radius: 10px; padding: 4px 8px; cursor: pointer; }
+  .need .why { font-size: 11px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sleeper { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 5px 8px; border: 1px solid #e3d8c8;
+    border-radius: 8px; background: #fffaf2; cursor: pointer; font: inherit; font-size: 13px; }
+  .sleeper:hover { background: #f6ead6; }
+  .need.stuck { border-left: 5px solid #e0a21b; } .need.fresh { border-left: 5px solid #3b82c4; }
+  #chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #lines { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+  .line { font-size: 15px; line-height: 1.3; animation: pop .35s ease-out; }
+  .line .kind { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px;
+    border-radius: 8px; margin-left: 4px; color: white; vertical-align: middle; }
+  .kind.business { background: #3b82c4; } .kind.banter { background: #c4569b; } .kind.idle { background: #9a8f86; }
+  .kind.event { background: #2f9e57; }
+  #error { font-size: 12px; color: #b0412e; }
+  #details { position: fixed; right: 16px; top: 16px; width: min(360px, 40vw); background: var(--panel);
+    border-radius: 14px; padding: 12px 14px; font-size: 13px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,0.12); }
+  #details h2 { margin: 0 0 6px; font-size: 17px; }
+  #details .row { margin: 3px 0; color: var(--muted); word-break: break-word; } #details .row span { color: var(--ink); }
+  #details a { color: #2b6cb0; }
+  #hint { position: fixed; right: 16px; bottom: 12px; font-size: 12px; color: var(--muted); }
+  #toolbar { position: fixed; right: 16px; top: 16px; display: flex; gap: 8px; z-index: 2; }
+  #toolbar button { font: inherit; font-size: 15px; border: none; border-radius: 12px; padding: 8px 12px; cursor: pointer;
+    background: var(--panel); color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,0.12); }
+  #toolbar button:hover { background: white; }
+  #toolbar button.on { background: #3aa35b; color: white; }
+  #log.hidden { display: none; }
+  #details { top: 68px !important; max-height: calc(100vh - 100px); overflow: auto; }
+  #details .close { float: right; border: none; background: none; font-size: 22px; cursor: pointer; color: var(--muted); }
+  #details .actions { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  #details .buttons { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  #details button:not(.close) { font: inherit; font-size: 13px; border: none; border-radius: 10px; padding: 6px 10px; cursor: pointer; background: white; box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+  #details button.primary { background: #3b82c4; color: white; }
+  #details button.option { display: block; width: 100%; text-align: left; margin: 4px 0; background: #fff4c2; }
+  #details button:disabled { opacity: .5; cursor: wait; }
+  #details textarea { font: inherit; font-size: 14px; border-radius: 10px; border: 1px solid #d8d0c8; padding: 8px; resize: vertical; box-sizing: border-box; width: 100%; }
+  #details .interrupt { font-size: 12px; color: var(--muted); }
+  #details .status { font-size: 12px; min-height: 16px; } #details .status.good { color: #2f7d47; } #details .status.bad { color: #b0412e; }
+  #details .note { font-size: 12px; color: var(--muted); }
+  .need .jump { float: right; border: none; background: none; cursor: pointer; font-size: 16px; }
+  #countdown { display: none; border-radius: 12px; padding: 6px 10px; color: white;
+    background: linear-gradient(120deg, #1e3a8a, #7c3aed 55%, #db2777); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.15); }
+  #countdown.shown { display: block; }
+  #countdown .label { font-size: 12px; opacity: .9; } #countdown .big { font-size: 22px; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  #wrapped { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
+    background: rgba(15,18,40,0.55); backdrop-filter: blur(3px); padding: 16px; box-sizing: border-box; }
+  #wrapped.shown { display: flex; }
+  .wrappedCard { position: relative; width: min(940px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; padding: 24px 28px;
+    border-radius: 26px; color: white; background: linear-gradient(135deg, #172554 0%, #4c1d95 55%, #9d174d 100%);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4); }
+  .wrappedCard .close { position: absolute; right: 14px; top: 10px; border: none; background: none; color: white; font-size: 30px; cursor: pointer; opacity: .8; }
+  .wrappedHead { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+  .wrappedHead svg { width: 96px; height: 96px; flex: none; }
+  .wrappedHead h2 { margin: 0; font-size: 34px; line-height: 1.1; }
+  .wrappedHead .tagline { font-size: 15px; opacity: .85; margin-top: 4px; }
+  .wrappedStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .wrappedStat { background: rgba(255,255,255,0.1); border-radius: 16px; padding: 10px 14px; }
+  .wrappedStat .number { font-size: 38px; font-weight: 700; line-height: 1.1; color: #fde68a; }
+  .wrappedStat .what { font-size: 14px; font-weight: 700; }
+  .wrappedStat .quip { font-size: 12px; opacity: .8; margin-top: 2px; }
+  .wrappedLists { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-top: 10px; }
+  .wrappedBox { background: rgba(255,255,255,0.1); border-radius: 16px; padding: 10px 14px; }
+  .wrappedBox h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .85; }
+  .projectRow { display: grid; grid-template-columns: 1.4em minmax(0, 1fr) auto; gap: 6px; align-items: center; font-size: 14px; margin: 4px 0; }
+  .projectRow .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .projectRow .bar { grid-column: 2 / 4; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #fde68a, #f472b6); }
+  .commandChip { display: inline-block; margin: 3px 4px 3px 0; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.16); font-size: 14px; }
+  .commandChip b { color: #fde68a; }
+  .monthStrip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; align-items: end; height: 110px; }
+  .monthStrip .month { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 11px; }
+  .monthStrip .column { width: 100%; border-radius: 6px 6px 2px 2px; background: linear-gradient(0deg, #f472b6, #fde68a); min-height: 2px; }
+  .monthStrip .month.peak .column { box-shadow: 0 0 12px #fde68a; }
+  .wrappedFoot { margin-top: 12px; font-size: 12px; opacity: .75; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .wrappedMessage { font-size: 18px; padding: 30px 0; text-align: center; }
+  @media (max-width: 700px) { .wrappedStats { grid-template-columns: 1fr 1fr; } .wrappedLists { grid-template-columns: 1fr; } .wrappedStat .number { font-size: 28px; } }
+  @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (max-width: 700px) { #log { width: auto; right: 16px; top: auto; height: 40vh; } #score { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<canvas id="stage"></canvas>
+<div id="log">
+  <div><h1 data-phrase="heading"></h1><div class="sub" id="census" data-phrase="lookingForFleas"></div></div>
+  <div id="countdown"><div class="label"></div><div class="big"></div></div>
+  <div id="score"></div>
+  <div id="needs"><h2 data-phrase="needsYou"></h2><div id="needsList"></div></div>
+  <div id="chat"><h2 data-phrase="fleaTalk"></h2><div id="lines"></div></div>
+  <div id="error"></div>
+</div>
+<div id="details"></div>
+<div id="hint"></div>
+<div id="toolbar">
+  <button id="wrappedButton" data-phrase="wrappedButton" data-phrase-title="wrappedButtonTitle"></button>
+  <button id="soundButton" data-phrase-title="soundButtonTitle"></button>
+  <button id="panelButton" data-phrase="panelButton" data-phrase-title="panelButtonTitle"></button>
+  <button id="fullscreenButton" data-phrase-title="fullscreenButtonTitle"></button>
+</div>
+<div id="wrapped"><div class="wrappedCard" role="dialog" aria-modal="true"></div></div>
+<!-- The server fills this in: {"language": "en" | "ru" | null, "theme": "winter" | "none"} -->
+<script type="application/json" id="pageConfig">__FLEA_PAGE_CONFIG__</script>
+<script>
+// ---------- language: every word the page shows, once per language ----------
+const pageConfig = JSON.parse(document.getElementById("pageConfig").textContent);
+const urlParams = new URLSearchParams(location.search);
+const pageLanguages = ["en", "ru"];
+const parsePageLanguage = text => pageLanguages.find(candidate => candidate === String(text || "").slice(0, 2).toLowerCase()) || null;
+// ?lang= wins, then FLEA_LANG on the server, then the browser's language.
+const pageLanguage = parsePageLanguage(urlParams.get("lang")) || pageConfig.language || (parsePageLanguage(navigator.language) === "ru" ? "ru" : "en");
+function pluralRu(count, [one, few, many]) {
+  const lastDigit = count % 10, lastTwoDigits = count % 100;
+  if (lastDigit === 1 && lastTwoDigits !== 11) return one;
+  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) return few;
+  return many;
+}
+const pluralEn = (count, [one, many]) => count === 1 ? one : many;
+const formatNumber = count => Number(count).toLocaleString(pageLanguage);
+const formatDay = isoDate => new Date(isoDate + "T12:00:00").toLocaleDateString(pageLanguage, { day: "numeric", month: "long" });
+const monthLabels = Array.from({ length: 12 }, (_, month) => new Date(2026, month, 15).toLocaleDateString(pageLanguage, { month: "short" }).replace(".", ""));
+const weekdayLabels = Array.from({ length: 7 }, (_, weekday) => new Date(2026, 0, 5 + weekday).toLocaleDateString(pageLanguage, { weekday: "long" })); // Jan 5 2026 is a Monday
+
+const translations = {
+  en: {
+    pageTitle: "Flea Circus",
+    heading: "🐕 Flea Circus",
+    lookingForFleas: "looking for fleas…",
+    needsYou: "Needs you",
+    fleaTalk: "Flea talk",
+    census: ({ total, working, lounging, sleeping }) => `${total} ${pluralEn(total, ["flea", "fleas"])} · ${working} digging · ${lounging} lounging · ${sleeping} in the doghouse`,
+    talkOff: " · talk off",
+    talkPaused: reason => ` · talk paused: ${reason}`,
+    pauseReasons: { noFleas: "no fleas", dogAsleep: "the dog is asleep", nothingNew: "nothing new" },
+    noHookEvents: " · no hook events yet (permission prompts not seen)",
+    demoCensus: " · demo mode: invented fleas",
+    serverUnreachable: "server unreachable — is server.py running?",
+    talkError: "talk: ",
+    tileWaiting: "⏳ waiting for you", tilePullRequests: "🎉 PRs today", tileSpent: "💸 spent (these fleas)", tileErrors: "🔥 recent tool errors",
+    minutesShort: minutes => `${minutes}m`,
+    hoursMinutesShort: (hours, minutes) => `${hours}h ${minutes}m`,
+    nobodyWaiting: "Nobody is waiting for you. Enjoy the coffee.",
+    jumpToPaneTitle: "Jump to its pane",
+    states: { working: "working", fresh: "done, waiting", stuck: "stuck", idle: "idle" },
+    stuckSays: { question: "asked you a question", permission: "wants your permission", blocked: "is blocked" },
+    stuckBarks: { question: "has a question for you!", permission: "wants your permission!", blocked: "is blocked!" },
+    kinds: { business: "business", banter: "banter", idle: "idle", event: "event" },
+    doghouseEmpty: "empty",
+    doghouseTitle: count => `🏠 Doghouse · ${count} asleep`,
+    doghouseExplained: minutes => `Idle for over ${minutes} minutes. They come out as soon as they work again. Click one to open it.`,
+    sleeperRow: (name, project, idle) => `${name} · ${project} · idle ${idle}`,
+    closeTitle: "Close (Esc)",
+    contextBar: percent => `context ${percent}%`,
+    detailLabels: { state: "state", personality: "personality", repo: "repo", doing: "doing", summary: "summary", spent: "spent",
+      errors: "recent tool errors", context: "context used", pane: "herdr pane", session: "session", pullRequest: "PR" },
+    waitingMinutes: minutes => ` · waiting ${minutes} min`,
+    idleMinutes: minutes => ` · ${minutes} min`,
+    notInHerdr: "not in herdr",
+    unreachableNote: "This session doesn't run in herdr, so it can't be reached from here.",
+    jumpButton: "🎯 Jump to pane",
+    replyPlaceholder: name => `Reply to ${name}… (Ctrl+Enter sends)`,
+    sendButton: "📨 Send",
+    sending: "sending…",
+    questionButton: "❓ Show its question",
+    readingQuestion: "reading the question…",
+    interrupt: " interrupt current work",
+    interruptTitle: "Stop what it is doing and handle this now; otherwise the reply waits for its current turn",
+    gotIt: "📨 got it!",
+    cantReach: "can't reach",
+    letsGo: "let's go!", done: "done!", plusPullRequest: "+1 PR!", oops: "oops",
+    dogFinished: name => `${name} finished. Go have a look!`,
+    dogBark: (name, bark) => `WOOF! ${name} ${bark}`,
+    dogPullRequest: name => `A PR from ${name}! Good flea! 🦴`,
+    sneeze: "ACHOO!",
+    logPullRequest: "opened a PR 🎉",
+    logFinished: "finished, waiting for you",
+    noFleas: "No fleas right now. The dog is enjoying the peace.",
+    dogTag: "REX",
+    notices: {
+      fleaGone: () => "This flea is gone.",
+      notInHerdr: ({ name }) => `${name} does not run in herdr, so it can't be reached from here.`,
+      toolTimeout: ({ tool, seconds }) => `\`${tool}\` did not answer in ${seconds}s.`,
+      toolMissing: ({ tool }) => `\`${tool}\` is not installed or not on PATH.`,
+      toolExit: ({ tool, code }) => `\`${tool}\` failed with exit code ${code}.`,
+      toolSaid: ({ message }) => message,
+      replyEmpty: () => "The reply is empty.",
+      replyTooLong: ({ limit }) => `The reply is longer than ${limit} characters.`,
+      noMenu: () => "No menu is open in that pane.",
+      badRequest: ({ detail }) => `Bad request: ${detail}`,
+      focused: ({ name, pane }) => `Focused ${name} (${pane}) in herdr.`,
+      sent: ({ name }) => `Sent to ${name}.`,
+      demoMode: () => "Demo mode: these fleas are invented, so nothing was sent. Run the server without FLEA_DEMO to reach real sessions.",
+      refusedReload: () => "Refused: reload the page (the server restarted).",
+      unreachable: () => "Server unreachable.",
+    },
+    soundOn: "🔊 Sound on", soundOff: "🔇 Sound off", clickToUnmute: "🔇 Click to unmute",
+    soundButtonTitle: "Sound on/off (S)",
+    panelButton: "☰ Panel", panelButtonTitle: "Show/hide the panel (P)",
+    fullscreen: "⛶ Fullscreen", exitFullscreen: "⤢ Exit fullscreen", fullscreenButtonTitle: "Fullscreen (F)",
+    wrappedButton: "🎁 Wrapped", wrappedButtonTitle: "Your year with Claude (W)",
+    hint: "click a flea to reply · double-click to jump · keys: F fullscreen · S sound · P panel · T test show · N fireworks · W wrapped · Esc close",
+    // New Year
+    countdownLabel: year => `🎄 Until ${year}`,
+    countdown: ({ days, clock }) => days ? `${days}d ${clock}` : clock,
+    newYearHere: year => `🎆 Happy ${year}!`,
+    newYearHereSub: "The fleas are still partying.",
+    happyNewYear: year => `HAPPY NEW YEAR ${year}! 🎆 WOOF!`,
+    logNewYear: "Happy New Year! 🥂",
+    // Claude Wrapped
+    wrappedTitle: year => `Claude Wrapped ${year}`,
+    wrappedTagline: "Your year in prompts, as counted by a flea with a calculator.",
+    wrappedLoading: "Counting your year… the flea is using its fingers.",
+    wrappedErrors: {
+      noHistory: "No ~/.claude/history.jsonl on this machine, so there is no year to wrap.",
+      unreadable: "Could not read ~/.claude/history.jsonl.",
+      unreachable: "Server unreachable — is server.py running?",
+    },
+    wrappedEmpty: year => `No prompts in ${year} yet. The fleas are bored.`,
+    statPrompts: "prompts sent",
+    quipPrompts: perDay => `About ${perDay} a day. Your keyboard filed a complaint.`,
+    statSessions: "sessions",
+    quipSessions: "Each one a flea. The dog has questions.",
+    statActiveDays: "active days",
+    quipActiveDays: share => share >= 0.8 ? "Weekends are a rumour." : share >= 0.5 ? "Most days. Respectable." : "You rested sometimes. Good.",
+    statStreak: "day streak",
+    quipStreak: (from, to) => from ? `${formatDay(from)} – ${formatDay(to)}, not a day off.` : "Every journey starts with one prompt.",
+    statBusiestDay: day => `prompts on ${formatDay(day)}`,
+    quipBusiestDay: "Your busiest day. Hope it shipped.",
+    statPeakHour: "peak hour",
+    quipPeakHour: hour => hour < 6 ? "Night owl mode: the fleas never sleep." : hour < 10 ? "Early bird gets the tokens." : hour < 18 ? "Classic office hours." : "Evening shift, again.",
+    favouriteWeekday: weekday => ` Favourite day: ${weekday}.`,
+    topProjects: "🏆 Top projects",
+    homeFolder: "~ (home folder)",
+    topCommands: "⌨️ Favourite slash commands",
+    noCommands: "Not a single slash command. Purist.",
+    uses: count => `×${formatNumber(count)}`,
+    byMonth: "📅 Month by month",
+    wrappedPrivacy: "Counted on this machine from ~/.claude/history.jsonl. Prompt texts are never shown.",
+    wrappedCloseHint: "W or Esc closes",
+  },
+  ru: {
+    pageTitle: "Блошиный цирк",
+    heading: "🐕 Блошиный цирк",
+    lookingForFleas: "ищем блох…",
+    needsYou: "Ждут тебя",
+    fleaTalk: "Болтовня блох",
+    census: ({ total, working, lounging, sleeping }) => `${total} ${pluralRu(total, ["блоха", "блохи", "блох"])} · ${working} ${pluralRu(working, ["копает", "копают", "копают"])} · ${lounging} ${pluralRu(lounging, ["отдыхает", "отдыхают", "отдыхают"])} · ${sleeping} в будке`,
+    talkOff: " · болтовня выключена",
+    talkPaused: reason => ` · болтовня на паузе: ${reason}`,
+    pauseReasons: { noFleas: "нет блох", dogAsleep: "пёс спит", nothingNew: "ничего нового" },
+    noHookEvents: " · хуков пока не было (запросы разрешений не видны)",
+    demoCensus: " · демо-режим: блохи выдуманные",
+    serverUnreachable: "сервер недоступен — server.py запущен?",
+    talkError: "болтовня: ",
+    tileWaiting: "⏳ ждут тебя", tilePullRequests: "🎉 PR сегодня", tileSpent: "💸 потрачено (эти блохи)", tileErrors: "🔥 ошибки инструментов",
+    minutesShort: minutes => `${minutes}м`,
+    hoursMinutesShort: (hours, minutes) => `${hours}ч ${minutes}м`,
+    nobodyWaiting: "Никто тебя не ждёт. Наслаждайся кофе.",
+    jumpToPaneTitle: "Перейти к её панели",
+    states: { working: "работает", fresh: "готово, ждёт", stuck: "застряла", idle: "отдыхает" },
+    stuckSays: { question: "задала тебе вопрос", permission: "просит разрешения", blocked: "заблокирована" },
+    stuckBarks: { question: "задала тебе вопрос!", permission: "просит разрешения!", blocked: "заблокирована!" },
+    kinds: { business: "дело", banter: "треп", idle: "скука", event: "событие" },
+    doghouseEmpty: "пусто",
+    doghouseTitle: count => `🏠 Будка · спят: ${count}`,
+    doghouseExplained: minutes => `Отдыхают больше ${minutes} минут. Выйдут, как только снова начнут работать. Нажми на блоху, чтобы открыть.`,
+    sleeperRow: (name, project, idle) => `${name} · ${project} · без дела ${idle}`,
+    closeTitle: "Закрыть (Esc)",
+    contextBar: percent => `контекст ${percent}%`,
+    detailLabels: { state: "состояние", personality: "характер", repo: "репозиторий", doing: "делает", summary: "сводка", spent: "потрачено",
+      errors: "недавние ошибки", context: "занято контекста", pane: "панель herdr", session: "сессия", pullRequest: "PR" },
+    waitingMinutes: minutes => ` · ждёт ${minutes} мин`,
+    idleMinutes: minutes => ` · ${minutes} мин`,
+    notInHerdr: "не в herdr",
+    unreachableNote: "Эта сессия запущена не в herdr, отсюда до неё не достать.",
+    jumpButton: "🎯 К панели",
+    replyPlaceholder: name => `Ответ для ${name}… (Ctrl+Enter — отправить)`,
+    sendButton: "📨 Отправить",
+    sending: "отправляем…",
+    questionButton: "❓ Показать вопрос",
+    readingQuestion: "читаем вопрос…",
+    interrupt: " прервать текущую работу",
+    interruptTitle: "Остановить то, что она делает, и заняться этим сейчас; иначе ответ дождётся конца её хода",
+    gotIt: "📨 принято!",
+    cantReach: "не достать",
+    letsGo: "погнали!", done: "готово!", plusPullRequest: "+1 PR!", oops: "ой",
+    dogFinished: name => `${name} закончила. Иди посмотри!`,
+    dogBark: (name, bark) => `ГАВ! ${name} ${bark}`,
+    dogPullRequest: name => `PR от ${name}! Хорошая блоха! 🦴`,
+    sneeze: "АПЧХИ!",
+    logPullRequest: "открыла PR 🎉",
+    logFinished: "закончила, ждёт тебя",
+    noFleas: "Блох сейчас нет. Пёс наслаждается тишиной.",
+    dogTag: "РЕКС",
+    notices: {
+      fleaGone: () => "Этой блохи больше нет.",
+      notInHerdr: ({ name }) => `${name} запущена не в herdr, отсюда до неё не достать.`,
+      toolTimeout: ({ tool, seconds }) => `\`${tool}\` не ответил за ${seconds} с.`,
+      toolMissing: ({ tool }) => `\`${tool}\` не установлен или его нет в PATH.`,
+      toolExit: ({ tool, code }) => `\`${tool}\` завершился с кодом ${code}.`,
+      toolSaid: ({ message }) => message,
+      replyEmpty: () => "Ответ пустой.",
+      replyTooLong: ({ limit }) => `Ответ длиннее ${limit} символов.`,
+      noMenu: () => "В этой панели не открыто меню.",
+      badRequest: ({ detail }) => `Неверный запрос: ${detail}`,
+      focused: ({ name, pane }) => `Переключились на ${name} (${pane}) в herdr.`,
+      sent: ({ name }) => `Отправлено: ${name}.`,
+      demoMode: () => "Демо-режим: эти блохи выдуманные, так что ничего не отправлено. Запусти сервер без FLEA_DEMO, чтобы достать до настоящих сессий.",
+      refusedReload: () => "Отказано: перезагрузи страницу (сервер перезапустился).",
+      unreachable: () => "Сервер недоступен.",
+    },
+    soundOn: "🔊 Звук вкл", soundOff: "🔇 Звук выкл", clickToUnmute: "🔇 Кликни для звука",
+    soundButtonTitle: "Звук вкл/выкл (S)",
+    panelButton: "☰ Панель", panelButtonTitle: "Показать/скрыть панель (P)",
+    fullscreen: "⛶ Во весь экран", exitFullscreen: "⤢ Выйти из полноэкранного", fullscreenButtonTitle: "Во весь экран (F)",
+    wrappedButton: "🎁 Итоги года", wrappedButtonTitle: "Твой год с Claude (W)",
+    hint: "клик по блохе — ответить · двойной клик — к панели · клавиши: F экран · S звук · P панель · T тест · N салют · W итоги · Esc закрыть",
+    countdownLabel: year => `🎄 До ${year} года`,
+    countdown: ({ days, clock }) => days ? `${days} д ${clock}` : clock,
+    newYearHere: year => `🎆 С Новым ${year} годом!`,
+    newYearHereSub: "Блохи всё ещё празднуют.",
+    happyNewYear: year => `С НОВЫМ ${year} ГОДОМ! 🎆 ГАВ!`,
+    logNewYear: "С Новым годом! 🥂",
+    wrappedTitle: year => `Итоги ${year} с Claude`,
+    wrappedTagline: "Твой год в промптах. Считала блоха с калькулятором.",
+    wrappedLoading: "Считаем твой год… блоха загибает лапки.",
+    wrappedErrors: {
+      noHistory: "На этой машине нет ~/.claude/history.jsonl, так что подводить нечего.",
+      unreadable: "Не удалось прочитать ~/.claude/history.jsonl.",
+      unreachable: "Сервер недоступен — server.py запущен?",
+    },
+    wrappedEmpty: year => `В ${year} году промптов пока нет. Блохи скучают.`,
+    statPrompts: "промптов отправлено",
+    quipPrompts: perDay => `Примерно ${perDay} в день. Клавиатура написала жалобу.`,
+    statSessions: "сессий",
+    quipSessions: "Каждая — блоха. У пса есть вопросы.",
+    statActiveDays: "активных дней",
+    quipActiveDays: share => share >= 0.8 ? "Выходные — это миф." : share >= 0.5 ? "Почти каждый день. Уважаем." : "Иногда отдыхал. Это хорошо.",
+    statStreak: "дней подряд",
+    quipStreak: (from, to) => from ? `${formatDay(from)} – ${formatDay(to)}, ни дня без Claude.` : "Любой путь начинается с одного промпта.",
+    statBusiestDay: day => `промптов ${formatDay(day)}`,
+    quipBusiestDay: "Самый жаркий день. Надеемся, всё задеплоилось.",
+    statPeakHour: "час пик",
+    quipPeakHour: hour => hour < 6 ? "Режим совы: блохи не спят." : hour < 10 ? "Кто рано встаёт, тому токены дают." : hour < 18 ? "Классические рабочие часы." : "Опять вечерняя смена.",
+    favouriteWeekday: weekday => ` Любимый день: ${weekday}.`,
+    topProjects: "🏆 Топ проектов",
+    homeFolder: "~ (домашняя папка)",
+    topCommands: "⌨️ Любимые слэш-команды",
+    noCommands: "Ни одной слэш-команды. Пурист.",
+    uses: count => `×${formatNumber(count)}`,
+    byMonth: "📅 По месяцам",
+    wrappedPrivacy: "Посчитано на этой машине по ~/.claude/history.jsonl. Тексты промптов не показываются.",
+    wrappedCloseHint: "W или Esc — закрыть",
+  },
+};
+const phrases = translations[pageLanguage];
+document.documentElement.lang = pageLanguage;
+document.title = phrases.pageTitle;
+for (const node of document.querySelectorAll("[data-phrase]")) node.textContent = phrases[node.dataset.phrase];
+for (const node of document.querySelectorAll("[data-phrase-title]")) node.title = phrases[node.dataset.phraseTitle];
+const describeNotice = notice => phrases.notices[notice?.key]?.(notice.params || {}) ?? String(notice?.key ?? "");
+
+// ---------- theme: winter from Dec 20 to Jan 10 (the server decides; ?theme= or ?newyear=test overrides) ----------
+const pageThemes = ["winter", "none"];
+const parsePageTheme = text => pageThemes.find(candidate => candidate === text) || null;
+const isNewYearTest = urlParams.get("newyear") === "test"; // midnight in 10 seconds, to watch the show without waiting
+const forcedTheme = parsePageTheme(urlParams.get("theme")) || (isNewYearTest ? "winter" : null);
+let theme = forcedTheme || parsePageTheme(pageConfig.theme) || "none";
+const isWinter = () => theme === "winter";
+
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+// The sky and grass live on their own canvas behind the stage and are painted only when they change:
+// the browser then repaints just the moving things each frame, not a full-screen picture.
+const backdropCanvas = document.getElementById("backdrop");
+const backdropContext = backdropCanvas.getContext("2d");
+let backdropKey = "";
+const linesBox = document.getElementById("lines");
+const census = document.getElementById("census");
+const scoreBox = document.getElementById("score");
+const needsList = document.getElementById("needsList");
+const errorBox = document.getElementById("error");
+const detailsBox = document.getElementById("details");
+const hintBox = document.getElementById("hint");
+
+// What a stuck flea waits for: its sign, its Needs-you icon, and what the dog and the log say.
+const stuckReasons = { question: { icon: "❓", sign: "?" }, permission: { icon: "🔐", sign: "🔐" }, blocked: { icon: "⛔", sign: "!" } };
+function stuckReasonOf(flea) {
+  const reason = flea?.stuckReason in stuckReasons ? flea.stuckReason : "question";
+  return { ...stuckReasons[reason], says: phrases.stuckSays[reason], bark: phrases.stuckBarks[reason] };
+}
+const stateColors = { working: "#3aa35b", fresh: "#3b82c4", stuck: "#e0a21b", idle: "#8a8580" };
+const pollIntervalMs = 3000;
+const scratchIntervalMs = 25000;
+const scratchDurationMs = 1800;
+const sneezeEveryMs = [70000, 140000];
+const dogSleepsAfterMs = 10 * 60 * 1000;
+// Each frame makes the browser repaint the whole full-screen canvas, and that, not the drawing code,
+// is what costs CPU (measured: 30 fps ~36 % of a core, 15 fps ~19 %, 1 fps ~7 %). So the page draws
+// 30 fps only while something eventful moves, 12 fps for the calm wagging, 6 fps while the dog sleeps.
+// Motion is scaled by elapsed 60-per-second ticks, so speeds are the same at any rate.
+const busyFrameIntervalMs = 1000 / 30, calmFrameIntervalMs = 1000 / 12, sleepingFrameIntervalMs = 1000 / 6;
+const tickMs = 1000 / 60;
+let lastFrameAt = 0;
+let isSceneBusy = true;
+function pickFrameIntervalMs(time) {
+  if (isSceneBusy) return busyFrameIntervalMs;
+  return isDogAsleep(time) ? sleepingFrameIntervalMs : calmFrameIntervalMs;
+}
+// Busy: an event animation, confetti, coins or floating text, a flea walking to a new spot, or a bark.
+function checkSceneBusy(time) {
+  if (floatingTexts.length || particles.some(particle => particle.kind !== "dirt")) return true; // digging dirt never stops: ambient
+  if (dogBubble?.isBark && time < dogBubble.until) return true;
+  // a hop (a flea speaking a line, a sneeze) is short and looks fine at the calm rate
+  for (const [, actor] of fleaActors) if ((actor.animation && actor.animation.kind !== "hop") || actor.isWalking || actor.isGhost) return true;
+  return false;
+}
+const shownLogLineCount = 12;
+const fleaMoveEase = 0.07;
+
+let fleas = [];
+const fleaActors = new Map(); // flea id -> on-screen body: position, running animation, ghost flag
+let lastSeenLineId = 0, lastSeenEventId = -1;
+let pendingLines = [];
+let currentLine = null;
+let selectedFleaId = null;
+let dogScale = 1, dogX = 0, dogY = 0;
+let lastScratchStart = -scratchDurationMs;
+let nextSneezeAt = performance.now() + 60000;
+let lastWorkSeenAt = performance.now();
+let blinkUntil = 0, tailBoostUntil = 0, dogBubble = null, wakeUntil = 0;
+let shownCostUsd = null;
+const savedPreferences = readPreferences();
+let isSoundOn = false; // browsers allow audio only after a click or key press, so sound starts off
+let isPanelShown = savedPreferences.isPanelShown !== false;
+const wantsSoundFromLastVisit = savedPreferences.isSoundOn === true;
+const particles = []; // confetti, dirt, coins, sparkles, stars
+const floatingTexts = [];
+const furStrokes = Array.from({ length: 140 }, () => {
+  const angle = Math.random() * Math.PI * 2, radius = Math.sqrt(Math.random());
+  return { x: Math.cos(angle) * 240 * radius, y: Math.sin(angle) * 115 * radius, tilt: Math.random() - 0.5 };
+});
+
+// Width the left panel takes from the stage; 0 when hidden, so the dog fills the window.
+function panelWidth() {
+  return isPanelShown && innerWidth > 700 ? Math.min(380, innerWidth * 0.34) + 32 : 0;
+}
+
+function resizeCanvas() {
+  canvas.width = innerWidth * devicePixelRatio;
+  canvas.height = innerHeight * devicePixelRatio;
+  canvas.style.width = innerWidth + "px";
+  canvas.style.height = innerHeight + "px";
+  backdropCanvas.width = canvas.width; backdropCanvas.height = canvas.height;
+  backdropCanvas.style.width = canvas.style.width; backdropCanvas.style.height = canvas.style.height;
+  backdropKey = ""; // resizing a canvas wipes it
+  const logWidth = panelWidth();
+  const stageWidth = innerWidth - logWidth;
+  const stageHeight = innerWidth > 700 || !isPanelShown ? innerHeight : innerHeight * 0.6;
+  dogScale = Math.min(stageWidth / 1250, stageHeight / 800); // 1250 wide: the dog plus the doghouse
+  dogX = logWidth + stageWidth * 0.48; // left of centre: the doghouse needs room on the right
+  dogY = stageHeight * 0.55;
+}
+addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+const toScreen = point => ({ x: dogX + point.x * dogScale, y: dogY + point.y * dogScale });
+const hashOf = text => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7);
+const isScratching = time => time - lastScratchStart < scratchDurationMs;
+const isDogAsleep = time => time - lastWorkSeenAt > dogSleepsAfterMs && time > wakeUntil;
+
+// ---------- where each flea sits, in dog coordinates (dog faces left, body centre is 0,0) ----------
+// The dog's moving parts. drawDog and the flea spots both read these, so a flea on the tail wags with it.
+const tailBase = { x: 250, y: -50 }, headPivot = { x: -230, y: -90 }, scratchLegBase = { x: 195, y: 70 };
+const bodyRadiusX = 260, bodyRadiusY = 130;
+function tailAngle(time) {
+  if (isDogAsleep(time)) return 0.5;
+  const isBoosted = time < tailBoostUntil;
+  return Math.sin(time / (isBoosted ? 45 : 160)) * (isBoosted ? 0.6 : 0.35);
+}
+const headTilt = time => isDogAsleep(time) ? 0.18 : Math.sin(time / 2300) * 0.05;
+const scratchLegAngle = time => isScratching(time) && !isDogAsleep(time) ? Math.sin(time / 40) * 0.6 - 0.6 : 0;
+const backTopY = x => -bodyRadiusY * Math.sqrt(Math.max(0, 1 - (x / bodyRadiusX) ** 2));
+function rotateAround(point, pivot, angle) {
+  const cos = Math.cos(angle), sin = Math.sin(angle), dx = point.x - pivot.x, dy = point.y - pivot.y;
+  return { x: pivot.x + dx * cos - dy * sin, y: pivot.y + dx * sin + dy * cos };
+}
+// A spot is { part, x, y }: body spots are dog coordinates; tail and leg spots are in that part's own frame.
+function placeOnDog(spot, time) {
+  if (spot.part === "head") return rotateAround(spot, headPivot, headTilt(time));
+  if (spot.part === "tail") return rotateAround({ x: tailBase.x + spot.x, y: tailBase.y + spot.y }, tailBase, tailAngle(time));
+  if (spot.part === "leg") return rotateAround({ x: scratchLegBase.x + spot.x, y: scratchLegBase.y + spot.y }, scratchLegBase, scratchLegAngle(time));
+  return spot;
+}
+
+function backSpot(index, count) {
+  const row = Math.floor(index / 7), column = index % 7;
+  const spread = Math.min(count - row * 7, 7);
+  const x = -170 + (380 / Math.max(spread, 1)) * (column + 0.5);
+  return { part: "body", x, y: backTopY(x) + 22 + row * 48 };
+}
+// Fleas that wait for you queue up on the head, right where your eye lands first.
+const headSpots = [
+  { part: "head", x: -310, y: -245 }, { part: "head", x: -370, y: -205 }, { part: "head", x: -290, y: -118 },
+  { part: "head", x: -385, y: -140 }, { part: "head", x: -240, y: -205 }, { part: "head", x: -345, y: -98 },
+  { part: "body", x: -175, y: -45 }, { part: "body", x: -200, y: 15 },
+];
+// Idle fleas lounge on the tail, the legs and the belly: every spot lies inside a part drawDog paints.
+const restingSpots = [
+  { part: "tail", x: 98, y: -138 }, { part: "body", x: -130, y: 45 }, { part: "body", x: 30, y: 60 },
+  { part: "body", x: 175, y: 40 }, { part: "body", x: -170, y: 150 }, { part: "body", x: 130, y: 150 },
+  { part: "body", x: -105, y: 195 }, { part: "leg", x: 0, y: 115 }, { part: "body", x: -60, y: 95 },
+  { part: "body", x: 100, y: 95 }, { part: "body", x: -170, y: 228 }, { part: "body", x: 130, y: 228 },
+  { part: "tail", x: 68, y: -58 }, { part: "body", x: 215, y: -15 },
+];
+// More fleas than spots: fill the lower body in a grid, skipping places a named spot already holds.
+const bodyFillSpots = [];
+for (const y of [15, 55, 100]) for (let x = -210; x <= 220; x += 48) {
+  const isInsideBody = (x / (bodyRadiusX * 0.9)) ** 2 + (y / (bodyRadiusY * 0.9)) ** 2 <= 1;
+  const isFree = restingSpots.every(spot => spot.part !== "body" || Math.hypot(spot.x - x, spot.y - y) > 38);
+  if (isInsideBody && isFree) bodyFillSpots.push({ part: "body", x, y });
+}
+// Fresh fleas take the fill spots from the far end, idle ones from the near end, so the two meet last.
+function spotFrom(list, index, fillFromEnd) {
+  if (index < list.length) return list[index];
+  const fillIndex = index - list.length;
+  const lap = Math.floor(fillIndex / bodyFillSpots.length); // a crowd beyond the grid: shift each lap a little
+  const position = fillIndex % bodyFillSpots.length;
+  const spot = bodyFillSpots[fillFromEnd ? bodyFillSpots.length - 1 - position : position];
+  return { ...spot, x: spot.x + lap * 16, y: spot.y - lap * 12 };
+}
+// Fleas idle this long move into the doghouse beside the dog, so the dog keeps only the ones worth watching.
+const doghouseAfterMinutes = 60;
+const isInDoghouse = flea => flea.state === "idle" && flea.idleMinutes >= doghouseAfterMinutes;
+const doghouseDoor = { part: "body", x: 455, y: 222 };
+let isDoghouseShown = false; // the details box lists the doghouse instead of one flea
+const snapDistance = 30; // closer than this, a flea rides its spot exactly instead of easing behind a wagging tail
+
+// flea id -> { point, seat }. The seat names the place a flea was given ("idle 0", "stuck 2"); a flea
+// that reached its seat rides it however fast it moves (a wagging tail), until it is given another.
+function targetSpots(time) {
+  const groups = { working: [], fresh: [], stuck: [], idle: [] };
+  for (const flea of fleas) (groups[flea.state] || groups.idle).push(flea);
+  const seats = new Map();
+  const seat = (flea, name, spot) => seats.set(flea.id, { seat: name, spot });
+  groups.working.forEach((flea, index) => seat(flea, `working ${index}/${groups.working.length}`, backSpot(index, groups.working.length)));
+  groups.fresh.forEach((flea, index) => seat(flea, `fresh ${index}`, spotFrom(headSpots, index, true)));
+  groups.stuck.forEach((flea, index) => {
+    // stuck fleas jump up and down on the back, landing on the fur each time
+    const x = -150 + (index % 4) * 100 + Math.floor(index / 4) * 50;
+    seat(flea, `stuck ${index}`, { part: "body", x, y: backTopY(x) + 8 - Math.abs(Math.sin(time / 260 + index)) * 70 });
+  });
+  groups.idle.filter(flea => !isInDoghouse(flea)).forEach((flea, index) => seat(flea, `idle ${index}`, spotFrom(restingSpots, index, false)));
+  groups.idle.filter(isInDoghouse).forEach(flea => seat(flea, "doghouse", doghouseDoor));
+  const targets = new Map();
+  for (const [fleaId, { seat: seatName, spot }] of seats) targets.set(fleaId, { seat: seatName, point: placeOnDog(spot, time) });
+  return targets;
+}
+
+function updateActors(time, ticks) {
+  const targets = targetSpots(time);
+  for (const flea of fleas) {
+    const { seat, point: target } = targets.get(flea.id);
+    let actor = fleaActors.get(flea.id);
+    if (!actor) {
+      actor = { x: target.x, y: target.y, animation: null, seat };
+      fleaActors.set(flea.id, actor);
+    }
+    actor.flea = flea;
+    actor.isGhost = false;
+    if (actor.seat !== seat && Math.hypot(target.x - actor.x, target.y - actor.y) < snapDistance) actor.seat = seat;
+    const isArrived = actor.seat === seat;
+    actor.isWalking = !isArrived;
+    actor.isInsideDoghouse = isArrived && isInDoghouse(flea); // walked through the door: not drawn
+    if (isArrived) {
+      actor.x = target.x; actor.y = target.y;
+      continue;
+    }
+    const moveEase = 1 - (1 - (flea.state === "stuck" ? 0.3 : fleaMoveEase)) ** ticks;
+    actor.x += (target.x - actor.x) * moveEase;
+    actor.y += (target.y - actor.y) * moveEase;
+  }
+  for (const [fleaId, actor] of fleaActors) {
+    if (fleas.some(flea => flea.id === fleaId)) continue;
+    if (!actor.isGhost) { actor.isGhost = true; actor.ghostSince = time; actor.animation = { kind: "leave", start: time }; }
+    if (time - actor.ghostSince > animationDurations.leave) fleaActors.delete(fleaId);
+  }
+}
+
+// ---------- the doghouse: where long-idle fleas sleep ----------
+const doghouseBox = { left: 380, top: 70, right: 530, bottom: 250 }; // dog coordinates, also the click area
+function drawDoghouse(time) {
+  const sleeperCount = fleas.filter(isInDoghouse).length;
+  ctx.save();
+  ctx.translate(dogX, dogY); ctx.scale(dogScale, dogScale);
+  ctx.fillStyle = "#b5523b"; ctx.fillRect(390, 135, 130, 115);
+  ctx.fillStyle = "#8a3a2a";
+  ctx.beginPath(); ctx.moveTo(368, 140); ctx.lineTo(455, 72); ctx.lineTo(542, 140); ctx.closePath(); ctx.fill();
+  if (isWinter()) drawSnowyRoofAndGarland(time);
+  ctx.fillStyle = "#2b2420";
+  ctx.beginPath(); ctx.moveTo(425, 250); ctx.lineTo(425, 200); ctx.arc(455, 200, 30, Math.PI, 0); ctx.lineTo(485, 250); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#f3e2b3"; roundedRect(415, 146, 80, 26, 6); ctx.fill();
+  ctx.fillStyle = "#5a3a1a"; ctx.font = "bold 18px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(sleeperCount ? `💤 ${sleeperCount}` : phrases.doghouseEmpty, 455, 160);
+  ctx.textBaseline = "alphabetic";
+  if (sleeperCount) {
+    const drift = (time / 1500) % 1;
+    ctx.fillStyle = `rgba(60,60,90,${1 - drift})`; ctx.font = "bold 22px sans-serif";
+    ctx.fillText("z", 470 + drift * 25, 205 - drift * 60);
+  }
+  ctx.restore();
+}
+// Winter: a snow cap on the roof and a garland along its edges, the bulbs taking turns to light up.
+const garlandColors = ["#ff4d4d", "#ffd23f", "#3ddc84", "#4da6ff"];
+const garlandStepMs = 600;
+function drawSnowyRoofAndGarland(time) {
+  ctx.fillStyle = isDogAsleep(time) ? "#c9d1ec" : "white";
+  ctx.beginPath(); ctx.moveTo(372, 134); ctx.lineTo(455, 68); ctx.lineTo(538, 134);
+  for (let x = 538; x >= 372; x -= 14) ctx.lineTo(x, 128 + ((x / 14) % 2) * 6 + (Math.abs(x - 455) < 40 ? -20 + Math.abs(x - 455) / 2 : 0));
+  ctx.closePath(); ctx.fill();
+  const corners = [{ x: 370, y: 142 }, { x: 455, y: 76 }, { x: 540, y: 142 }];
+  const bulbs = [];
+  for (let edge = 0; edge < 2; edge++) {
+    const start = corners[edge], end = corners[edge + 1];
+    for (let step = 0; step < 8; step++) {
+      const share = (step + 0.5) / 8;
+      bulbs.push({ x: start.x + (end.x - start.x) * share, y: start.y + (end.y - start.y) * share + Math.sin(share * Math.PI) * 6 });
+    }
+  }
+  ctx.strokeStyle = "#234d20"; ctx.lineWidth = 2;
+  ctx.beginPath(); bulbs.forEach((bulb, index) => index ? ctx.lineTo(bulb.x, bulb.y - 4) : ctx.moveTo(bulb.x, bulb.y - 4)); ctx.stroke();
+  const phase = Math.floor(time / garlandStepMs);
+  bulbs.forEach((bulb, index) => {
+    const isLit = (index + phase) % 3 !== 0;
+    ctx.fillStyle = garlandColors[index % garlandColors.length];
+    ctx.globalAlpha = isLit ? 1 : 0.3;
+    if (isLit) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10; }
+    ctx.beginPath(); ctx.ellipse(bulb.x, bulb.y, 5, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+  ctx.globalAlpha = 1;
+}
+
+function isOnDoghouse(event) {
+  const x = (event.clientX - dogX) / dogScale, y = (event.clientY - dogY) / dogScale;
+  return x >= doghouseBox.left && x <= doghouseBox.right && y >= doghouseBox.top && y <= doghouseBox.bottom;
+}
+const formatIdle = minutes => minutes >= 60 ? phrases.hoursMinutesShort(Math.floor(minutes / 60), minutes % 60) : phrases.minutesShort(minutes);
+
+// ---------- the dog ----------
+// ---------- still layers: painted once, then copied every frame ----------
+// The sky, the grass and the dog's furry body never change between frames (only on resize or when the
+// dog falls asleep), yet repainting them 30 times a second was most of the tab's CPU. Each layer is an
+// offscreen canvas, repainted only when its key changes.
+const stillLayers = new Map(); // name -> { key, canvas }
+function getStillLayer(name, key, size, paint) {
+  const cached = stillLayers.get(name);
+  if (cached && cached.key === key) return cached.canvas;
+  const layerCanvas = cached?.canvas || document.createElement("canvas");
+  layerCanvas.width = Math.ceil(size.width); layerCanvas.height = Math.ceil(size.height);
+  const layerContext = layerCanvas.getContext("2d");
+  paint(layerContext);
+  stillLayers.set(name, { key, canvas: layerCanvas });
+  return layerCanvas;
+}
+
+// Day and night colours of the sky and the ground; winter swaps the grass for snow with tufts poking through.
+const skyColors = {
+  none: { day: ["#9fd3f0", "#e8f5fb"], night: ["#3d4a7a", "#7d86b0"] },
+  winter: { day: ["#8fb8dc", "#e4eef8"], night: ["#1f2a52", "#55608f"] },
+};
+const groundColors = {
+  none: { day: { ground: "#8cc66d", tufts: "#6fa955" }, night: { ground: "#5d8a4c", tufts: "#4b7540" } },
+  winter: { day: { ground: "#f4f8fc", tufts: "#6fa955", drift: "#ffffff", shade: "#d5e2f0" },
+    night: { ground: "#aeb9da", tufts: "#3f6a3a", drift: "#c3cce8", shade: "#8f9bc4" } },
+};
+function paintBackground(layerContext, asleep) {
+  const timeOfDay = asleep ? "night" : "day";
+  layerContext.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const sky = layerContext.createLinearGradient(0, 0, 0, innerHeight);
+  const [skyTop, skyBottom] = skyColors[theme][timeOfDay];
+  sky.addColorStop(0, skyTop); sky.addColorStop(1, skyBottom);
+  layerContext.fillStyle = sky; layerContext.fillRect(0, 0, innerWidth, innerHeight);
+  if (asleep && isWinter()) { // a few fixed stars over the snow
+    layerContext.fillStyle = "rgba(255,255,255,0.8)";
+    for (let index = 0; index < 40; index++) layerContext.fillRect((index * 397) % innerWidth, (index * 131) % (innerHeight * 0.45), 2, 2);
+  }
+  if (asleep) {
+    layerContext.fillStyle = "#fff6c8";
+    layerContext.beginPath(); layerContext.arc(innerWidth - 120, 110, 40, 0, Math.PI * 2); layerContext.fill();
+  }
+  const groundY = dogY + 250 * dogScale;
+  const colors = groundColors[theme][timeOfDay];
+  layerContext.fillStyle = colors.ground; layerContext.fillRect(0, groundY, innerWidth, innerHeight - groundY);
+  if (isWinter()) paintSnowdrifts(layerContext, groundY, colors);
+  layerContext.fillStyle = colors.tufts;
+  const tuftStep = isWinter() ? 54 : 18; // in snow only a few tufts poke through
+  for (let x = 0; x < innerWidth; x += tuftStep) layerContext.fillRect(x, groundY, 3, (isWinter() ? 5 : 8) + (x * 7) % 9);
+}
+
+// Soft mounds along the ground line, bigger at the dog's paws and the doghouse, where snow piles up.
+function paintSnowdrifts(layerContext, groundY, colors) {
+  const drifts = [[-620, 70, 26], [-300, 110, 22], [0, 150, 18], [330, 120, 24], [470, 110, 34], [700, 140, 22]];
+  for (const [offsetX, radiusX, radiusY] of drifts) {
+    const x = dogX + offsetX * dogScale;
+    layerContext.fillStyle = colors.shade;
+    layerContext.beginPath(); layerContext.ellipse(x + 6, groundY + 4, radiusX * dogScale, radiusY * dogScale, 0, Math.PI, 0); layerContext.fill();
+    layerContext.fillStyle = colors.drift;
+    layerContext.beginPath(); layerContext.ellipse(x, groundY + 2, radiusX * dogScale, radiusY * dogScale, 0, Math.PI, 0); layerContext.fill();
+  }
+}
+
+function paintBackdropIfChanged(time) {
+  const asleep = isDogAsleep(time);
+  const key = [innerWidth, innerHeight, devicePixelRatio, dogX, dogY, dogScale, asleep, theme].join();
+  if (key === backdropKey) return;
+  backdropKey = key;
+  paintBackground(backdropContext, asleep);
+}
+
+// The body: fur colour, belly, fur strokes and the dark patch, in dog units around (0,0).
+const bodyLayerMargin = 12; // room for the stroke caps at the body's edge
+const furColors = { fur: "#d9a066", furDark: "#b07a45", furLight: "#f0c993" };
+function paintDogBody(layerContext, pixelsPerUnit) {
+  const { fur, furDark, furLight } = furColors;
+  layerContext.scale(pixelsPerUnit, pixelsPerUnit);
+  layerContext.translate(bodyRadiusX + bodyLayerMargin, bodyRadiusY + bodyLayerMargin);
+  layerContext.fillStyle = fur;
+  layerContext.beginPath(); layerContext.ellipse(0, 0, bodyRadiusX, bodyRadiusY, 0, 0, Math.PI * 2); layerContext.fill();
+  layerContext.fillStyle = furLight;
+  layerContext.beginPath(); layerContext.ellipse(-20, 60, 190, 60, 0, 0, Math.PI * 2); layerContext.fill();
+  layerContext.strokeStyle = furDark; layerContext.lineWidth = 3; layerContext.lineCap = "round";
+  layerContext.beginPath(); // one path for all strokes: a single stroke() call instead of a hundred
+  for (const stroke of furStrokes) {
+    if (stroke.y > 30) continue;
+    layerContext.moveTo(stroke.x, stroke.y); layerContext.lineTo(stroke.x + 6 * stroke.tilt, stroke.y - 10);
+  }
+  layerContext.stroke();
+  layerContext.fillStyle = furDark;
+  layerContext.beginPath(); layerContext.ellipse(70, -40, 70, 48, 0.3, 0, Math.PI * 2); layerContext.fill();
+}
+
+function drawDog(time) {
+  const asleep = isDogAsleep(time);
+  const breathing = 1 + Math.sin(time / (asleep ? 900 : 500)) * (asleep ? 0.025 : 0.012);
+  ctx.save();
+  ctx.translate(dogX, dogY);
+  ctx.scale(dogScale, dogScale);
+  const { fur, furDark, furLight } = furColors;
+
+  ctx.fillStyle = "rgba(0,0,0,0.12)";
+  ctx.beginPath(); ctx.ellipse(0, 248, 300, 26, 0, 0, Math.PI * 2); ctx.fill();
+
+  // tail: wags, faster after a PR, still while asleep
+  ctx.save(); ctx.translate(tailBase.x, tailBase.y);
+  ctx.rotate(tailAngle(time));
+  ctx.strokeStyle = furDark; ctx.lineWidth = 34; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(80, -40, 105, -150); ctx.stroke();
+  ctx.restore();
+
+  for (const [legX, angle] of [[-170, 0], [-105, 0], [130, 0], [scratchLegBase.x, scratchLegAngle(time)]]) {
+    ctx.save(); ctx.translate(legX, scratchLegBase.y); ctx.rotate(angle);
+    ctx.fillStyle = legX > 0 ? furDark : fur;
+    roundedRect(-22, 0, 44, 165, 20); ctx.fill();
+    ctx.fillStyle = furLight;
+    ctx.beginPath(); ctx.ellipse(0, 165, 32, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // breathing only stretches the body a little, so the painted body layer is just copied taller
+  const pixelsPerUnit = dogScale * devicePixelRatio;
+  const bodyWidth = 2 * (bodyRadiusX + bodyLayerMargin), bodyHeight = 2 * (bodyRadiusY + bodyLayerMargin);
+  const bodyLayer = getStillLayer("dogBody", String(pixelsPerUnit),
+    { width: bodyWidth * pixelsPerUnit, height: bodyHeight * pixelsPerUnit }, layerContext => paintDogBody(layerContext, pixelsPerUnit));
+  ctx.drawImage(bodyLayer, -bodyWidth / 2, -bodyHeight / 2 * breathing, bodyWidth, bodyHeight * breathing);
+
+  // head turns toward whoever talks; droops while asleep
+  ctx.save();
+  ctx.translate(headPivot.x, headPivot.y); ctx.rotate(headTilt(time)); ctx.translate(-headPivot.x, -headPivot.y);
+  ctx.fillStyle = fur;
+  ctx.beginPath(); ctx.ellipse(-210, -70, 80, 95, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-300, -160, 105, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = furLight;
+  ctx.beginPath(); ctx.ellipse(-390, -118, 72, 50, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#2b2420";
+  ctx.beginPath(); ctx.ellipse(-452, -136, 20, 15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#2b2420"; ctx.lineWidth = 4;
+  const isBarking = dogBubble && dogBubble.isBark && time < dogBubble.until;
+  if (isBarking) {
+    ctx.fillStyle = "#7a2a2a";
+    ctx.beginPath(); ctx.ellipse(-400, -92, 40, 18 + Math.abs(Math.sin(time / 60)) * 10, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.moveTo(-450, -120); ctx.quadraticCurveTo(-420, -88, -380, -98); ctx.stroke();
+    if (!asleep) {
+      ctx.fillStyle = "#e86b7a";
+      ctx.beginPath(); ctx.ellipse(-405, -86, 14, 20 + Math.sin(time / 300) * 3, 0.2, 0, Math.PI); ctx.fill();
+    }
+  }
+  const isEyeClosed = asleep || time < blinkUntil;
+  ctx.fillStyle = "white";
+  ctx.beginPath(); ctx.ellipse(-330, -190, 17, isEyeClosed ? 2 : 17, 0, 0, Math.PI * 2); ctx.fill();
+  if (!isEyeClosed) {
+    const speaker = currentLine && fleaActors.get(currentLine.line.speaker);
+    const lookX = speaker ? Math.max(-6, Math.min(6, (speaker.x + 330) / 60)) : 0;
+    const lookY = speaker ? Math.max(-6, Math.min(6, (speaker.y + 190) / 60)) : 0;
+    ctx.fillStyle = "#2b2420";
+    ctx.beginPath(); ctx.arc(-332 + lookX, -190 + lookY, 8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = furDark;
+  ctx.beginPath();
+  ctx.moveTo(-275, -245);
+  ctx.quadraticCurveTo(-190, -235, -205, -120);
+  ctx.quadraticCurveTo(-215, -70, -255, -95);
+  ctx.quadraticCurveTo(-290, -170, -275, -245);
+  ctx.fill();
+  if (isWinter()) drawSantaHat(time);
+  ctx.restore();
+
+  if (isWinter()) drawScarf(time);
+  else drawCollar();
+  ctx.restore();
+
+  if (asleep) {
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    for (let index = 0; index < 3; index++) {
+      const drift = ((time / 1500) + index / 3) % 1;
+      ctx.font = `bold ${Math.round((18 + index * 8) * dogScale * 1.4)}px 'Comic Sans MS', sans-serif`;
+      const spot = toScreen({ x: -380 + drift * 60 + index * 30, y: -300 - drift * 140 - index * 30 });
+      ctx.globalAlpha = 1 - drift;
+      ctx.fillText("Z", spot.x, spot.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawCollar() {
+  ctx.fillStyle = "#d8423b";
+  ctx.save(); ctx.translate(-225, -75); ctx.rotate(-0.55); roundedRect(-70, -14, 140, 28, 12); ctx.fill(); ctx.restore();
+  ctx.fillStyle = "#f2c94c";
+  ctx.beginPath(); ctx.arc(-205, -40, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#7a5a10"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(phrases.dogTag, -205, -37);
+}
+
+// The dog's Santa hat, in head coordinates: it tilts with the head and its pompom swings.
+function drawSantaHat(time) {
+  const swing = Math.sin(time / 700) * 8;
+  ctx.fillStyle = "#d62f2f";
+  ctx.beginPath();
+  ctx.moveTo(-392, -232);
+  ctx.quadraticCurveTo(-330, -380, -220 + swing, -330);
+  ctx.quadraticCurveTo(-205 + swing, -300, -212, -262);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,0.12)"; // a fold, so the hat reads as cloth
+  ctx.beginPath(); ctx.moveTo(-300, -260); ctx.quadraticCurveTo(-270, -330, -222 + swing, -328); ctx.quadraticCurveTo(-260, -300, -270, -258); ctx.fill();
+  ctx.fillStyle = "white";
+  ctx.save(); ctx.translate(-302, -244); ctx.rotate(0.12); roundedRect(-92, -17, 184, 34, 17); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(-214 + swing, -330, 22, 0, Math.PI * 2); ctx.fill();
+}
+
+// A striped scarf instead of the collar, its loose end fluttering a little.
+function drawScarf(time) {
+  const flutter = Math.sin(time / 500) * 4;
+  ctx.save(); ctx.translate(-225, -75); ctx.rotate(-0.55);
+  roundedRect(-78, -20, 156, 40, 18);
+  ctx.fillStyle = "#2f7d47"; ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = "#e8f0e6";
+  for (let stripe = -80; stripe < 80; stripe += 28) ctx.fillRect(stripe, -20, 10, 40);
+  ctx.restore();
+  ctx.restore();
+  ctx.save(); ctx.translate(-195, -48); ctx.rotate(0.15 + flutter / 100);
+  roundedRect(-18, 0, 36, 120, 10); ctx.fillStyle = "#2f7d47"; ctx.fill();
+  ctx.fillStyle = "#e8f0e6";
+  for (let stripe = 22; stripe < 110; stripe += 30) ctx.fillRect(-18, stripe, 36, 10);
+  ctx.strokeStyle = "#2f7d47"; ctx.lineWidth = 4;
+  for (let fringe = -14; fringe <= 14; fringe += 7) { ctx.beginPath(); ctx.moveTo(fringe, 118); ctx.lineTo(fringe + flutter / 2, 134); ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawBowl() {
+  const totalCost = fleas.reduce((sum, flea) => sum + flea.costUsd, 0);
+  const spot = toScreen({ x: -560, y: 225 });
+  const width = 130 * dogScale, height = 46 * dogScale;
+  ctx.fillStyle = "#4a6fa5";
+  ctx.beginPath();
+  ctx.moveTo(spot.x - width / 2, spot.y); ctx.lineTo(spot.x + width / 2, spot.y);
+  ctx.lineTo(spot.x + width * 0.38, spot.y + height); ctx.lineTo(spot.x - width * 0.38, spot.y + height);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#f2c94c";
+  ctx.beginPath(); ctx.ellipse(spot.x, spot.y, width / 2, 10 * dogScale, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "white"; ctx.font = `bold ${Math.round(15 * dogScale * 1.3)}px system-ui`; ctx.textAlign = "center";
+  ctx.fillText(`$${totalCost.toFixed(2)}`, spot.x, spot.y + height * 0.7);
+}
+
+function roundedRect(x, y, width, height, radius) { ctx.beginPath(); ctx.roundRect(x, y, width, height, radius); }
+
+// ---------- fleas ----------
+function animationProgress(actor, time, durationMs) {
+  if (!actor.animation) return null;
+  const progress = (time - actor.animation.start - (actor.animation.delay || 0)) / durationMs;
+  if (progress < 0) return 0;
+  if (progress > 1) { actor.animation = null; return null; }
+  return progress;
+}
+
+const animationDurations = { arrive: 1600, leave: 1800, hop: 700, flip: 900, dizzy: 3500, party: 2500 };
+
+// ---------- each flea's own look: fixed per session, so you learn who is who ----------
+const bodyColors = [
+  { body: "#5b3a22", head: "#6b4529" }, { body: "#b5652a", head: "#c9773a" }, { body: "#2e2a2b", head: "#433d3e" },
+  { body: "#6f7378", head: "#868a90" }, { body: "#3f7d4e", head: "#4f9460" }, { body: "#6a4c93", head: "#7e5fa8" },
+  { body: "#2f6690", head: "#3f7aa8" }, { body: "#b04a6a", head: "#c45c7d" },
+];
+const bodyPatterns = ["plain", "stripes", "spots", "plain"];
+const hats = ["none", "topHat", "beanie", "crown", "cowboy", "headphones", "bow", "party", "chef", "cap"];
+const faces = ["none", "glasses", "sunglasses", "monocle", "mustache", "none", "blush"];
+const lookCache = new Map();
+function lookFor(flea) {
+  if (!lookCache.has(flea.id)) {
+    const hash = hashOf(flea.id + flea.name);
+    lookCache.set(flea.id, {
+      colors: bodyColors[hash % bodyColors.length],
+      pattern: bodyPatterns[(hash >>> 3) % bodyPatterns.length],
+      hat: flea.isHerdrAgent ? "hardHat" : hats[(hash >>> 6) % hats.length],
+      face: faces[(hash >>> 10) % faces.length],
+      sizeFactor: 0.85 + ((hash >>> 14) % 40) / 100, // 0.85 to 1.24
+    });
+  }
+  return lookCache.get(flea.id);
+}
+
+function drawBodyPattern(look, size) {
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(size * 0.15, 0, size * 0.75, size * 0.55, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  if (look.pattern === "stripes") for (let stripe = -1; stripe <= 2; stripe++) ctx.fillRect(stripe * size * 0.35, -size, size * 0.14, size * 2);
+  if (look.pattern === "spots") for (const [spotX, spotY] of [[0.4, 0.15], [-0.05, -0.2], [0.6, -0.25], [0.15, 0.3]]) {
+    ctx.beginPath(); ctx.arc(spotX * size, spotY * size, size * 0.11, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Winter puts a little Santa hat on every flea; herdr agents keep their hard hat, they are on shift.
+const hatFor = look => isWinter() && look.hat !== "hardHat" ? "santa" : look.hat;
+function drawHat(look, size, time) {
+  const headX = -size * 0.6, headTop = -size * 0.5;
+  const hat = hatFor(look);
+  ctx.save();
+  if (hat === "santa") {
+    ctx.fillStyle = "#d62f2f";
+    ctx.beginPath(); ctx.moveTo(headX - size * 0.34, headTop + size * 0.08);
+    ctx.quadraticCurveTo(headX, headTop - size * 0.75, headX + size * 0.55, headTop - size * 0.35);
+    ctx.lineTo(headX + size * 0.34, headTop + size * 0.08); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "white";
+    roundedRect(headX - size * 0.4, headTop + size * 0.0, size * 0.8, size * 0.16, size * 0.08); ctx.fill();
+    ctx.beginPath(); ctx.arc(headX + size * 0.55, headTop - size * 0.35, size * 0.12, 0, Math.PI * 2); ctx.fill();
+  } else if (hat === "hardHat") {
+    ctx.fillStyle = "#f2c94c";
+    ctx.beginPath(); ctx.arc(headX, headTop + size * 0.08, size * 0.32, Math.PI, 0); ctx.fill();
+    ctx.fillRect(headX - size * 0.42, headTop + size * 0.05, size * 0.84, size * 0.07);
+  } else if (hat === "topHat") {
+    ctx.fillStyle = "#1d1d1f";
+    ctx.fillRect(headX - size * 0.38, headTop, size * 0.76, size * 0.08);
+    ctx.fillRect(headX - size * 0.24, headTop - size * 0.5, size * 0.48, size * 0.52);
+    ctx.fillStyle = "#c0392b"; ctx.fillRect(headX - size * 0.24, headTop - size * 0.1, size * 0.48, size * 0.08);
+  } else if (hat === "beanie") {
+    ctx.fillStyle = "#e85d75";
+    ctx.beginPath(); ctx.arc(headX, headTop + size * 0.1, size * 0.33, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(headX, headTop - size * 0.28, size * 0.1, 0, Math.PI * 2); ctx.fill();
+  } else if (hat === "crown") {
+    ctx.fillStyle = "#f2c94c";
+    ctx.beginPath(); ctx.moveTo(headX - size * 0.3, headTop + size * 0.05);
+    for (const [pointX, pointY] of [[-0.3, -0.3], [-0.15, -0.1], [0, -0.38], [0.15, -0.1], [0.3, -0.3], [0.3, 0.05]]) ctx.lineTo(headX + pointX * size, headTop + pointY * size);
+    ctx.closePath(); ctx.fill();
+  } else if (hat === "cowboy") {
+    ctx.fillStyle = "#8a5a2b";
+    ctx.beginPath(); ctx.ellipse(headX, headTop + size * 0.02, size * 0.5, size * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+    roundedRect(headX - size * 0.22, headTop - size * 0.3, size * 0.44, size * 0.32, size * 0.1); ctx.fill();
+  } else if (hat === "headphones") {
+    ctx.strokeStyle = "#333"; ctx.lineWidth = Math.max(1.5, size * 0.08);
+    ctx.beginPath(); ctx.arc(headX, -size * 0.15, size * 0.42, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+    ctx.fillStyle = "#e85d75";
+    for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(headX + side * size * 0.4, -size * 0.12, size * 0.1, size * 0.15, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (Math.sin(time / 400) > 0) { ctx.fillStyle = "#6a4c93"; ctx.font = `${Math.round(size * 0.7)}px sans-serif`; ctx.fillText("♪", headX + size * 0.5, headTop - size * 0.2); }
+  } else if (hat === "bow") {
+    ctx.fillStyle = "#e85d75";
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(headX + size * 0.1, headTop + size * 0.05);
+      ctx.lineTo(headX + size * 0.1 + side * size * 0.25, headTop - size * 0.12); ctx.lineTo(headX + size * 0.1 + side * size * 0.25, headTop + size * 0.2); ctx.fill();
+    }
+  } else if (hat === "party") {
+    ctx.fillStyle = "#3b82c4";
+    ctx.beginPath(); ctx.moveTo(headX - size * 0.22, headTop + size * 0.05); ctx.lineTo(headX, headTop - size * 0.55); ctx.lineTo(headX + size * 0.22, headTop + size * 0.05); ctx.fill();
+    ctx.fillStyle = "#f2c94c"; ctx.beginPath(); ctx.arc(headX, headTop - size * 0.55, size * 0.08, 0, Math.PI * 2); ctx.fill();
+  } else if (hat === "chef") {
+    ctx.fillStyle = "white";
+    ctx.fillRect(headX - size * 0.22, headTop - size * 0.15, size * 0.44, size * 0.2);
+    for (const puffX of [-0.15, 0, 0.15]) { ctx.beginPath(); ctx.arc(headX + puffX * size, headTop - size * 0.25, size * 0.15, 0, Math.PI * 2); ctx.fill(); }
+  } else if (hat === "cap") {
+    ctx.fillStyle = "#2f9e57";
+    ctx.beginPath(); ctx.arc(headX, headTop + size * 0.1, size * 0.3, Math.PI, 0); ctx.fill();
+    ctx.fillRect(headX - size * 0.6, headTop + size * 0.04, size * 0.35, size * 0.07);
+  }
+  ctx.restore();
+}
+
+function drawFace(look, size, isSleepy) {
+  const eyeX = -size * 0.7, eyeY = -size * 0.2;
+  ctx.save();
+  ctx.lineWidth = Math.max(1, size * 0.06);
+  if (look.face === "glasses") {
+    ctx.strokeStyle = "#222"; ctx.beginPath(); ctx.arc(eyeX, eyeY, size * 0.19, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(eyeX + size * 0.19, eyeY); ctx.lineTo(eyeX + size * 0.35, eyeY - size * 0.05); ctx.stroke();
+  } else if (look.face === "sunglasses" && !isSleepy) {
+    ctx.fillStyle = "#111"; roundedRect(eyeX - size * 0.22, eyeY - size * 0.12, size * 0.44, size * 0.22, size * 0.08); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.4)"; ctx.fillRect(eyeX - size * 0.15, eyeY - size * 0.08, size * 0.08, size * 0.05);
+  } else if (look.face === "monocle") {
+    ctx.strokeStyle = "#c9a227"; ctx.beginPath(); ctx.arc(eyeX, eyeY, size * 0.2, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(eyeX + size * 0.1, eyeY + size * 0.18); ctx.lineTo(eyeX + size * 0.2, eyeY + size * 0.55); ctx.stroke();
+  } else if (look.face === "mustache") {
+    ctx.fillStyle = "#1a1110";
+    for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(-size * 0.88 + side * size * 0.1, size * 0.05, size * 0.12, size * 0.05, side * 0.4, 0, Math.PI * 2); ctx.fill(); }
+  } else if (look.face === "blush") {
+    ctx.fillStyle = "rgba(255,120,150,0.6)"; ctx.beginPath(); ctx.arc(-size * 0.62, size * 0.03, size * 0.08, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// A thin bar under the flea: how full its context is. Red means it will compact soon and start forgetting.
+const contextWarnPercent = 60, contextAlarmPercent = 85;
+function drawContextBar({ left, top, width }, contextPercent) {
+  const height = 4;
+  const share = Math.min(1, contextPercent / 100);
+  ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(left, top, width, height);
+  ctx.fillStyle = contextPercent >= contextAlarmPercent ? "#d8423b" : contextPercent >= contextWarnPercent ? "#e0a21b" : "#3aa35b";
+  ctx.fillRect(left, top, width * share, height);
+  if (contextPercent < contextAlarmPercent) return;
+  ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(phrases.contextBar(contextPercent), left + width / 2, top + height + 12);
+}
+
+function drawFlea(actor, time) {
+  const { flea } = actor;
+  if (actor.isInsideDoghouse && !actor.animation) {
+    actor.screen = toScreen(doghouseDoor); // speech bubbles and floating text come out of the door
+    return;
+  }
+  const look = lookFor(flea);
+  const size = Math.max(10, 21 * dogScale) * look.sizeFactor;
+  let offsetY = 0, rotation = 0, alpha = 1, parachute = false;
+  const kind = actor.animation?.kind;
+  const progress = kind ? animationProgress(actor, time, animationDurations[kind] || 1000) : null;
+  if (progress !== null) {
+    if (kind === "arrive") { offsetY = -(1 - progress) * 500; parachute = progress < 0.9; }
+    if (kind === "leave") { offsetY = -progress * 400; alpha = 1 - progress; rotation = Math.sin(progress * 20) * 0.3; }
+    if (kind === "hop") offsetY = -Math.sin(progress * Math.PI) * 70;
+    if (kind === "flip") { offsetY = -Math.sin(progress * Math.PI) * 90; rotation = progress * Math.PI * 2; }
+    if (kind === "dizzy") rotation = Math.PI;
+    if (kind === "party") { offsetY = -Math.abs(Math.sin(progress * Math.PI * 4)) * 50; rotation = Math.sin(progress * Math.PI * 8) * 0.4; }
+  }
+  const screen = toScreen({ x: actor.x, y: actor.y + offsetY });
+  actor.screen = screen;
+  const pose = flea.state === "working" ? "dig" : flea.state === "stuck" ? "wave" : "rest";
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(screen.x, screen.y);
+  if (parachute) drawParachute(size);
+  ctx.rotate(rotation + (pose === "rest" && progress === null ? -0.35 : 0));
+
+  ctx.strokeStyle = "#3a2516"; ctx.lineWidth = Math.max(1.5, size / 7); ctx.lineCap = "round";
+  for (let leg = -1; leg <= 1; leg++) {
+    const kick = pose === "dig" ? Math.sin(time / 50 + leg) * size * 0.25 : 0;
+    ctx.beginPath(); ctx.moveTo(leg * size * 0.4, size * 0.3); ctx.lineTo(leg * size * 0.6 + kick, size * 0.95); ctx.stroke();
+  }
+  if (pose === "wave") {
+    ctx.beginPath(); ctx.moveTo(size * 0.4, -size * 0.2);
+    ctx.lineTo(size * 1.0, -size * (0.9 + Math.sin(time / 90) * 0.3)); ctx.stroke();
+  }
+  if (pose === "dig") drawShovel(size, time);
+
+  ctx.fillStyle = look.colors.body;
+  ctx.beginPath(); ctx.ellipse(size * 0.15, 0, size * 0.75, size * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+  if (flea.recentErrorCount >= 3) { ctx.strokeStyle = "#d8423b"; ctx.lineWidth = 2; ctx.stroke(); } // red outline: struggling
+  drawBodyPattern(look, size);
+  ctx.fillStyle = "rgba(255,255,255,0.25)";
+  ctx.beginPath(); ctx.ellipse(size * 0.3, -size * 0.2, size * 0.3, size * 0.15, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = look.colors.head;
+  ctx.beginPath(); ctx.arc(-size * 0.6, -size * 0.15, size * 0.38, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#3a2516";
+  ctx.beginPath(); ctx.moveTo(-size * 0.75, -size * 0.45); ctx.lineTo(-size * 1.0, -size * 0.95); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-size * 0.55, -size * 0.5); ctx.lineTo(-size * 0.55, -size * 1.0); ctx.stroke();
+  const isSleepy = flea.state === "idle" && flea.idleMinutes > 30;
+  ctx.fillStyle = "white";
+  ctx.beginPath(); ctx.ellipse(-size * 0.7, -size * 0.2, size * 0.15, isSleepy ? size * 0.04 : size * 0.15, 0, 0, Math.PI * 2); ctx.fill();
+  if (!isSleepy) {
+    ctx.fillStyle = "black";
+    ctx.beginPath(); ctx.arc(-size * 0.74, -size * 0.2, size * 0.07, 0, Math.PI * 2); ctx.fill();
+  }
+  drawFace(look, size, isSleepy);
+  drawHat(look, size, time);
+  ctx.restore();
+
+  if (pose === "rest" && progress === null) drawIdleProp(flea, screen, size, time);
+  if (flea.state === "fresh") drawSign(screen, size, `✓ ${phrases.minutesShort(flea.waitingMinutes)}`, "#3b82c4");
+  if (flea.state === "stuck") drawSign(screen, size, `${stuckReasonOf(flea).sign} ${phrases.minutesShort(flea.waitingMinutes)}`, "#e0a21b");
+  if (kind === "dizzy" && progress !== null) drawDizzyStars(screen, size, time);
+  if (actor.boneUntil > time) drawBone(screen, size, time);
+  if (pose === "dig" && Math.random() < 0.45) { // per frame, at 30 frames a second
+    particles.push({ kind: "dirt", x: screen.x + (Math.random() - 0.5) * size, y: screen.y + size * 0.6,
+      vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.6, life: 1 });
+  }
+  if (isSleepy && progress === null) {
+    ctx.fillStyle = "rgba(60,60,90,0.7)"; ctx.font = `${Math.round(size * 0.9)}px sans-serif`;
+    const drift = (time / 1200 + hashOf(flea.id) % 10 / 10) % 1;
+    ctx.fillText("z", screen.x + size * 0.6 + drift * 10, screen.y - size - drift * 22);
+  }
+  if (!actor.isGhost) drawNameTag(flea, screen, size);
+}
+
+function drawParachute(size) {
+  ctx.fillStyle = "#e85d75";
+  ctx.beginPath(); ctx.arc(0, -size * 2.6, size * 1.6, Math.PI, 0); ctx.fill();
+  ctx.strokeStyle = "#555"; ctx.lineWidth = 1;
+  for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(side * size * 1.6, -size * 2.6); ctx.lineTo(0, -size * 0.3); ctx.stroke(); }
+}
+
+function drawShovel(size, time) {
+  ctx.save();
+  ctx.translate(size * 0.6, size * 0.1);
+  ctx.rotate(0.6 + Math.sin(time / 90) * 0.5);
+  ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = Math.max(1.5, size / 8);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, size * 1.1); ctx.stroke();
+  ctx.fillStyle = "#9aa3ad";
+  ctx.beginPath(); ctx.ellipse(0, size * 1.25, size * 0.22, size * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawIdleProp(flea, screen, size, time) {
+  const prop = hashOf(flea.id) % 3;
+  ctx.save(); ctx.translate(screen.x, screen.y);
+  if (prop === 0) { // coffee with steam
+    ctx.fillStyle = "white"; roundedRect(size * 0.7, -size * 0.2, size * 0.5, size * 0.55, 3); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.5;
+    const wiggle = Math.sin(time / 300) * 2;
+    ctx.beginPath(); ctx.moveTo(size * 0.95, -size * 0.3); ctx.quadraticCurveTo(size * 0.95 + wiggle, -size * 0.7, size * 0.95, -size * 1.0); ctx.stroke();
+  } else if (prop === 1) { // newspaper
+    ctx.fillStyle = "#f4f1e8"; ctx.fillRect(-size * 1.3, -size * 0.6, size * 0.8, size * 0.9);
+    ctx.fillStyle = "#999";
+    for (let row = 0; row < 3; row++) ctx.fillRect(-size * 1.2, -size * 0.45 + row * size * 0.25, size * 0.6, 1.5);
+  } else { // fishing rod into the fur
+    ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(size * 0.3, 0); ctx.lineTo(size * 1.6, -size * 1.2); ctx.stroke();
+    ctx.strokeStyle = "rgba(80,80,80,0.6)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(size * 1.6, -size * 1.2); ctx.lineTo(size * 1.7, size * 0.6 + Math.sin(time / 500) * 3); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSign(screen, size, text, color) {
+  ctx.font = `bold ${Math.max(10, Math.round(size * 0.75))}px system-ui`;
+  const width = ctx.measureText(text).width + 10;
+  const x = screen.x + size * 0.9, y = screen.y - size * 2.3;
+  ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x + 3, y + size); ctx.lineTo(screen.x + size * 0.4, screen.y); ctx.stroke();
+  ctx.fillStyle = color; roundedRect(x, y, width, size + 2, 5); ctx.fill();
+  ctx.fillStyle = "white"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 5, y + (size + 2) / 2 + 1); ctx.textBaseline = "alphabetic";
+}
+
+function drawDizzyStars(screen, size, time) {
+  ctx.fillStyle = "#f2c94c"; ctx.font = `${Math.round(size)}px sans-serif`; ctx.textAlign = "center";
+  for (let index = 0; index < 3; index++) {
+    const angle = time / 200 + index * 2.1;
+    ctx.fillText("★", screen.x + Math.cos(angle) * size * 1.4, screen.y - size * 1.2 + Math.sin(angle) * size * 0.4);
+  }
+}
+
+function drawBone(screen, size, time) {
+  ctx.save();
+  ctx.translate(screen.x, screen.y - size * 1.8 + Math.sin(time / 200) * 3);
+  ctx.fillStyle = "#fffbe8"; ctx.strokeStyle = "#c9b98a"; ctx.lineWidth = 1;
+  roundedRect(-size * 0.8, -size * 0.15, size * 1.6, size * 0.3, 4); ctx.fill(); ctx.stroke();
+  for (const side of [-1, 1]) for (const top of [-1, 1]) {
+    ctx.beginPath(); ctx.arc(side * size * 0.85, top * size * 0.17, size * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Idle fleas get a small, faded tag: with twenty of them lounging, full-size tags hide each other
+// and the fleas that need you. The context bar sits right under the tag.
+function drawNameTag(flea, screen, size) {
+  const isQuiet = flea.state === "idle" && flea.id !== selectedFleaId;
+  const tagHeight = isQuiet ? size * 0.6 + 4 : size + 4;
+  ctx.font = `bold ${Math.max(isQuiet ? 9 : 11, Math.round(size * (isQuiet ? 0.5 : 0.85)))}px system-ui, sans-serif`;
+  const width = ctx.measureText(flea.name).width + 12;
+  const x = screen.x - width / 2, y = screen.y + size * 1.15;
+  ctx.save();
+  if (isQuiet) ctx.globalAlpha = 0.7;
+  if (flea.id === selectedFleaId) { ctx.strokeStyle = "#2b2420"; ctx.lineWidth = 2; roundedRect(x - 2, y - 2, width + 4, tagHeight + 4, 9); ctx.stroke(); }
+  ctx.fillStyle = stateColors[flea.state] || stateColors.idle;
+  roundedRect(x, y, width, tagHeight, isQuiet ? 5 : 8); ctx.fill();
+  ctx.fillStyle = "white"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(flea.name, screen.x, y + tagHeight / 2 + 1);
+  ctx.textBaseline = "alphabetic";
+  ctx.restore();
+  if (flea.contextPercent !== null) drawContextBar({ left: x, top: y + tagHeight + 2, width }, flea.contextPercent);
+}
+
+// ---------- effects ----------
+function burstConfetti(screen) {
+  const colors = ["#e85d75", "#f2c94c", "#3b82c4", "#3aa35b", "#c4569b", "#ff8a3d"];
+  for (let index = 0; index < 140; index++) {
+    particles.push({ kind: "confetti", x: screen.x, y: screen.y, vx: (Math.random() - 0.5) * 12, vy: -Math.random() * 12 - 3,
+      life: 1, color: colors[index % colors.length], spin: Math.random() * 6 });
+  }
+}
+function burstSparkles(screen) {
+  for (let index = 0; index < 18; index++) {
+    const angle = (index / 18) * Math.PI * 2;
+    particles.push({ kind: "sparkle", x: screen.x, y: screen.y, vx: Math.cos(angle) * 3, vy: Math.sin(angle) * 3, life: 1 });
+  }
+}
+function dropCoins(count) {
+  const spot = toScreen({ x: -560, y: 225 });
+  for (let index = 0; index < count; index++) {
+    particles.push({ kind: "coin", x: spot.x + (Math.random() - 0.5) * 40, y: spot.y - 200 - Math.random() * 120,
+      vx: 0, vy: 2, life: 1, floorY: spot.y });
+  }
+}
+function floatText(screen, text, color) { floatingTexts.push({ x: screen.x, y: screen.y, text, color, life: 1 }); }
+
+// One 60-per-second tick of motion for every particle and floating text; removes the finished ones.
+function stepEffects() {
+  for (let index = particles.length - 1; index >= 0; index--) {
+    const particle = particles[index];
+    particle.x += particle.vx; particle.y += particle.vy;
+    if (particle.kind === "coin") {
+      particle.vy += 0.4;
+      if (particle.y >= particle.floorY) particles.splice(index, 1);
+      continue;
+    }
+    if (particle.kind === "rocket") {
+      particle.vy += rocketGravity;
+      if (particle.vy >= -0.5) { particles.splice(index, 1); burstFirework(particle.x, particle.y, particle.color); } // the top of its climb
+      continue;
+    }
+    if (particle.kind === "spark") {
+      particle.vx *= 0.97; particle.vy = particle.vy * 0.97 + sparkGravity;
+      particle.life -= 0.012;
+      if (particle.life <= 0) particles.splice(index, 1);
+      continue;
+    }
+    particle.vy += particle.kind === "confetti" ? 0.25 : 0.15;
+    particle.life -= particle.kind === "confetti" ? 0.008 : 0.03;
+    if (particle.life <= 0) particles.splice(index, 1);
+  }
+  for (let index = floatingTexts.length - 1; index >= 0; index--) {
+    const floating = floatingTexts[index];
+    floating.y -= 0.8; floating.life -= 0.012;
+    if (floating.life <= 0) floatingTexts.splice(index, 1);
+  }
+}
+
+function drawEffects() {
+  for (const particle of particles) {
+    if (particle.kind === "coin") {
+      ctx.fillStyle = "#f2c94c"; ctx.beginPath(); ctx.arc(particle.x, particle.y, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#a07a10"; ctx.font = "bold 8px sans-serif"; ctx.textAlign = "center"; ctx.fillText("$", particle.x, particle.y + 3);
+      continue;
+    }
+    if (particle.kind === "rocket") {
+      ctx.strokeStyle = particle.color; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(particle.x, particle.y); ctx.lineTo(particle.x - particle.vx * 4, particle.y - particle.vy * 4); ctx.stroke();
+      ctx.fillStyle = "#fff8d0"; ctx.fillRect(particle.x - 2, particle.y - 2, 4, 4);
+      continue;
+    }
+    if (particle.kind === "spark") {
+      ctx.globalAlpha = Math.min(1, particle.life * 1.5); ctx.fillStyle = particle.color;
+      ctx.fillRect(particle.x - 2, particle.y - 2, 4, 4); ctx.globalAlpha = 1;
+      continue;
+    }
+    if (particle.kind === "confetti") {
+      ctx.save(); ctx.translate(particle.x, particle.y); ctx.rotate(particle.life * particle.spin * 10);
+      ctx.fillStyle = particle.color; ctx.globalAlpha = Math.min(1, particle.life * 2); ctx.fillRect(-4, -2, 8, 4); ctx.restore();
+    } else if (particle.kind === "sparkle") {
+      ctx.fillStyle = `rgba(255,215,80,${particle.life})`; ctx.font = "14px sans-serif"; ctx.fillText("✦", particle.x, particle.y);
+    } else {
+      ctx.fillStyle = `rgba(120,80,40,${particle.life})`; ctx.fillRect(particle.x, particle.y, 3, 3);
+    }
+  }
+  for (const floating of floatingTexts) {
+    ctx.globalAlpha = Math.min(1, floating.life * 2);
+    ctx.fillStyle = floating.color; ctx.font = "bold 22px 'Comic Sans MS', sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(floating.text, floating.x, floating.y);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---------- winter: falling snow ----------
+// Snow is ambient, like the digging dirt: it moves at whatever rate the scene already runs (12 fps calm,
+// 6 asleep) and never counts as busy, so the holidays cost no extra frames.
+const snowflakes = Array.from({ length: 120 }, () => {
+  const radius = 1 + Math.random() * 2.6;
+  return { x: Math.random() * innerWidth, y: Math.random() * innerHeight, radius, speed: 0.15 + radius * 0.2, sway: Math.random() * Math.PI * 2 };
+});
+function stepSnow(ticks) {
+  for (const flake of snowflakes) {
+    flake.y += flake.speed * ticks;
+    if (flake.y > innerHeight + 5) { flake.y = -5; flake.x = Math.random() * innerWidth; }
+  }
+}
+function drawSnow(time) {
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.beginPath(); // one path for every flake: a single fill() call
+  for (const flake of snowflakes) {
+    const x = (flake.x + Math.sin(time / 1600 + flake.sway) * 18 + innerWidth) % innerWidth;
+    ctx.moveTo(x + flake.radius, flake.y); ctx.arc(x, flake.y, flake.radius, 0, Math.PI * 2);
+  }
+  ctx.fill();
+}
+
+// ---------- fireworks: rockets that burst into sparks ----------
+const fireworkColors = ["#ff4d4d", "#ffd23f", "#3ddc84", "#4da6ff", "#ff7ae0", "#ffffff"];
+const rocketGravity = 0.12, sparkGravity = 0.05;
+const pickFireworkColor = () => fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+// The launch speed is chosen so the rocket stops rising, and bursts, right at peakY.
+function launchRocket({ x, peakY }) {
+  const rise = Math.max(60, innerHeight - peakY);
+  particles.push({ kind: "rocket", x, y: innerHeight, vx: (Math.random() - 0.5) * 1.2, vy: -Math.sqrt(2 * rocketGravity * rise), life: 1, color: pickFireworkColor() });
+}
+function burstFirework(x, y, color) {
+  for (let index = 0; index < 90; index++) {
+    const angle = Math.random() * Math.PI * 2, speed = 1.2 + Math.random() * 3.6;
+    particles.push({ kind: "spark", x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, color: index % 5 ? color : "#ffffff" });
+  }
+}
+function launchFireworksAbove(screen) {
+  [0, 350, 700].forEach((delayMs, index) => setTimeout(() => launchRocket({
+    x: screen.x + (index - 1) * 90, peakY: Math.max(50, screen.y - 160 - Math.random() * 120) }), delayMs));
+}
+
+// ---------- New Year: the countdown and the midnight show ----------
+const countdownBox = document.getElementById("countdown");
+const countdownLabel = countdownBox.querySelector(".label"), countdownClock = countdownBox.querySelector(".big");
+const newYearTestDelayMs = 10000;
+const newYearShowMs = 20000, rocketEveryMs = 625, danceEveryRockets = 4; // 4 × 625 ms: one party dance (2500 ms) after another
+// In January the year has already turned: greet it instead of counting down to the next one.
+function pickNewYear(now) {
+  if (isNewYearTest) return { at: new Date(now.getTime() + newYearTestDelayMs), year: now.getFullYear() + 1 };
+  if (now.getMonth() === 0) return { at: new Date(now.getFullYear(), 0, 1), year: now.getFullYear() };
+  return { at: new Date(now.getFullYear() + 1, 0, 1), year: now.getFullYear() + 1 };
+}
+let newYear = pickNewYear(new Date());
+let hasCelebratedNewYear = newYear.at <= new Date(); // loaded after midnight: no show, only the greeting
+const padTwo = number => String(number).padStart(2, "0");
+function renderCountdown() {
+  countdownBox.classList.toggle("shown", isWinter());
+  const now = new Date();
+  const remainingMs = newYear.at - now;
+  if (remainingMs <= 0 && !hasCelebratedNewYear) { hasCelebratedNewYear = true; playNewYearShow(newYear.year); }
+  if (remainingMs <= 0 && now.getMonth() !== 0 && !isNewYearTest) { newYear = pickNewYear(now); hasCelebratedNewYear = false; }
+  if (!isWinter()) return;
+  if (remainingMs <= 0) {
+    countdownLabel.textContent = phrases.newYearHereSub;
+    countdownClock.textContent = phrases.newYearHere(newYear.year);
+    return;
+  }
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const clock = `${padTwo(Math.floor(totalSeconds % 86400 / 3600))}:${padTwo(Math.floor(totalSeconds % 3600 / 60))}:${padTwo(totalSeconds % 60)}`;
+  countdownLabel.textContent = phrases.countdownLabel(newYear.year);
+  countdownClock.textContent = phrases.countdown({ days, clock });
+}
+
+// Midnight: rockets across the whole stage, every flea dances, the dog shouts the greeting.
+function playNewYearShow(year) {
+  const startedAt = performance.now();
+  sayDog(phrases.happyNewYear(year), 12000, true);
+  playFanfare();
+  addLogRow("🐕", phrases.logNewYear, "event");
+  tailBoostUntil = startedAt + newYearShowMs;
+  let rocketCount = 0;
+  const launcher = setInterval(() => {
+    if (performance.now() - startedAt > newYearShowMs) { clearInterval(launcher); return; }
+    const stageLeft = panelWidth();
+    for (let index = 0; index < 1 + Math.floor(Math.random() * 2); index++) {
+      launchRocket({ x: stageLeft + 40 + Math.random() * (innerWidth - stageLeft - 80), peakY: innerHeight * (0.08 + Math.random() * 0.32) });
+    }
+    if (rocketCount % danceEveryRockets === 0) {
+      for (const [, actor] of fleaActors) if (!actor.isGhost) actor.animation = { kind: "party", start: performance.now(), delay: Math.random() * 200 };
+      if (rocketCount % (danceEveryRockets * 2) === 0) playFanfare();
+    }
+    rocketCount++;
+  }, rocketEveryMs);
+}
+
+// ---------- Claude Wrapped: the year in review ----------
+const wrappedBox = document.getElementById("wrapped"), wrappedCard = wrappedBox.querySelector(".wrappedCard");
+let isWrappedShown = false;
+// The mascot: a flea in a Santa hat holding a tiny gift. Drawn once as SVG, so the overlay needs no canvas.
+const wrappedMascotSvg = `<svg viewBox="0 0 120 120" aria-hidden="true">
+  <g stroke="#3a2516" stroke-width="4" stroke-linecap="round" fill="none">
+    <path d="M58 88 L50 110"/><path d="M72 90 L72 112"/><path d="M86 86 L96 106"/><path d="M40 56 L30 30"/><path d="M48 54 L50 28"/>
+  </g>
+  <ellipse cx="74" cy="74" rx="34" ry="24" fill="#6b4529"/>
+  <ellipse cx="82" cy="64" rx="12" ry="6" fill="rgba(255,255,255,0.25)" transform="rotate(-18 82 64)"/>
+  <circle cx="44" cy="66" r="17" fill="#7e5a38"/>
+  <circle cx="39" cy="63" r="6.5" fill="#fff"/><circle cx="37.5" cy="63.5" r="3.2" fill="#111"/>
+  <path d="M34 74 Q40 79 47 74" stroke="#3a2516" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <path d="M28 52 Q44 18 70 34 L58 50 Z" fill="#d62f2f"/>
+  <rect x="24" y="47" width="38" height="9" rx="4.5" fill="#fff" transform="rotate(8 43 51)"/>
+  <circle cx="71" cy="34" r="6" fill="#fff"/>
+  <rect x="88" y="84" width="22" height="18" rx="3" fill="#3ddc84"/><rect x="97" y="84" width="4" height="18" fill="#ffd23f"/>
+  <path d="M99 84 q-8 -10 -2 -10 q4 0 2 10 q2 -10 6 -10 q6 0 -6 10" stroke="#ffd23f" stroke-width="2.5" fill="none"/>
+</svg>`;
+
+async function showWrapped() {
+  isWrappedShown = true;
+  wrappedBox.classList.add("shown");
+  renderWrappedMessage(phrases.wrappedLoading);
+  let review;
+  try { review = await (await fetch("/wrapped", { cache: "no-store" })).json(); } catch { review = { error: "unreachable" }; }
+  if (!isWrappedShown) return;
+  if (review.error) { renderWrappedMessage(phrases.wrappedErrors[review.error] || review.error); return; }
+  if (!review.prompts) { renderWrappedMessage(phrases.wrappedEmpty(review.year)); return; }
+  renderWrapped(review);
+}
+function closeWrapped() { isWrappedShown = false; wrappedBox.classList.remove("shown"); }
+const toggleWrapped = () => isWrappedShown ? closeWrapped() : showWrapped();
+
+function buildWrappedHead(year) {
+  const head = element("div", { className: "wrappedHead" });
+  head.innerHTML = wrappedMascotSvg; // a fixed string from this file, never data
+  const closeButton = element("button", { className: "close", textContent: "×", title: phrases.closeTitle });
+  closeButton.addEventListener("click", closeWrapped);
+  head.append(element("div", {}, [element("h2", { textContent: phrases.wrappedTitle(year) }), element("div", { className: "tagline", textContent: phrases.wrappedTagline })]), closeButton);
+  return head;
+}
+function renderWrappedMessage(message) {
+  wrappedCard.replaceChildren(buildWrappedHead(pickWrappedYearShown()), element("div", { className: "wrappedMessage", textContent: message }));
+}
+const pickWrappedYearShown = () => { const now = new Date(); return now.getMonth() === 0 && now.getDate() < 10 ? now.getFullYear() - 1 : now.getFullYear(); };
+// Days the year has had so far: the whole year once it is over.
+function countDaysInYearSoFar(year) {
+  const yearStart = new Date(year, 0, 1), yearEnd = new Date(year + 1, 0, 1);
+  return Math.max(1, Math.round((Math.min(Date.now(), yearEnd) - yearStart) / 86400000));
+}
+
+function renderWrapped(review) {
+  const stat = (number, what, quip) => element("div", { className: "wrappedStat" }, [
+    element("div", { className: "number", textContent: number }), element("div", { className: "what", textContent: what }), element("div", { className: "quip", textContent: quip })]);
+  const stats = element("div", { className: "wrappedStats" }, [
+    stat(formatNumber(review.prompts), phrases.statPrompts, phrases.quipPrompts(formatNumber(Math.round(review.prompts / review.activeDays)))),
+    stat(formatNumber(review.sessions), phrases.statSessions, phrases.quipSessions),
+    stat(formatNumber(review.activeDays), phrases.statActiveDays, phrases.quipActiveDays(review.activeDays / countDaysInYearSoFar(review.year))),
+    stat(formatNumber(review.longestStreak.days), phrases.statStreak, phrases.quipStreak(review.longestStreak.from, review.longestStreak.to)),
+    stat(formatNumber(review.busiestDay.prompts), phrases.statBusiestDay(review.busiestDay.date), phrases.quipBusiestDay),
+    stat(`${review.busiestHour.hour}:00`, phrases.statPeakHour, phrases.quipPeakHour(review.busiestHour.hour) + phrases.favouriteWeekday(weekdayLabels[review.busiestWeekday.weekday])),
+  ]);
+  const topProjectCount = Math.max(1, ...review.topProjects.map(project => project.prompts));
+  const medals = ["🥇", "🥈", "🥉", "4", "5"];
+  const projectRows = review.topProjects.map((project, index) => element("div", { className: "projectRow" }, [
+    element("span", { textContent: medals[index] || String(index + 1) }), element("span", { className: "name", textContent: project.name === "~" ? phrases.homeFolder : project.name }),
+    element("span", { textContent: formatNumber(project.prompts) }),
+    Object.assign(element("span", { className: "bar" }), { style: `width: ${Math.max(4, 100 * project.prompts / topProjectCount)}%` }),
+  ]));
+  const commandChips = review.topCommands.length
+    ? review.topCommands.map(command => element("span", { className: "commandChip" }, [command.command + " ", element("b", { textContent: phrases.uses(command.uses) })]))
+    : [element("div", { className: "quip", textContent: phrases.noCommands })];
+  const busiestMonthCount = Math.max(1, ...review.months);
+  const months = element("div", { className: "monthStrip" }, review.months.map((count, month) => element("div", {
+    className: "month" + (count === busiestMonthCount ? " peak" : ""), title: formatNumber(count) }, [
+    Object.assign(element("div", { className: "column" }), { style: `height: ${Math.round(80 * count / busiestMonthCount)}%` }),
+    element("span", { textContent: monthLabels[month] }),
+  ])));
+  wrappedCard.replaceChildren(
+    buildWrappedHead(review.year),
+    stats,
+    element("div", { className: "wrappedLists" }, [
+      element("div", { className: "wrappedBox" }, [element("h3", { textContent: phrases.topProjects }), ...projectRows]),
+      element("div", { className: "wrappedBox" }, [element("h3", { textContent: phrases.topCommands }), ...commandChips]),
+    ]),
+    element("div", { className: "wrappedBox", style: "margin-top: 10px" }, [element("h3", { textContent: phrases.byMonth }), months]),
+    element("div", { className: "wrappedFoot" }, [element("span", { textContent: phrases.wrappedPrivacy }), element("span", { textContent: phrases.wrappedCloseHint })]),
+  );
+}
+wrappedBox.addEventListener("click", event => { if (event.target === wrappedBox) closeWrapped(); });
+
+function sayDog(text, durationMs, isBark) {
+  dogBubble = { text, until: performance.now() + durationMs, isBark };
+  wakeUntil = performance.now() + 20000;
+}
+
+function drawBubble(anchor, text, isLoud) {
+  ctx.font = `${isLoud ? "bold 20px" : "16px"} 'Comic Sans MS', 'Comic Neue', system-ui, sans-serif`;
+  const rows = wrapText(text, 280);
+  const rowHeight = isLoud ? 25 : 21, padding = 12;
+  const width = Math.max(...rows.map(row => ctx.measureText(row).width)) + padding * 2;
+  const height = rows.length * rowHeight + padding * 2;
+  const logEdge = panelWidth() + 8;
+  const x = Math.min(Math.max(anchor.x - width / 2, logEdge), innerWidth - width - 8);
+  const y = Math.max(anchor.y - height - 34, 8);
+  ctx.fillStyle = isLoud ? "#fff4c2" : "white"; ctx.strokeStyle = "#2b2420"; ctx.lineWidth = 2;
+  roundedRect(x, y, width, height, 14); ctx.fill(); ctx.stroke();
+  const tailX = Math.min(Math.max(anchor.x, x + 16), x + width - 16);
+  ctx.beginPath();
+  ctx.moveTo(tailX - 8, y + height - 1); ctx.lineTo(anchor.x, anchor.y - 14); ctx.lineTo(tailX + 8, y + height - 1);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillRect(tailX - 7, y + height - 3, 14, 4);
+  ctx.fillStyle = "#2b2420"; ctx.textAlign = "left";
+  rows.forEach((row, index) => ctx.fillText(row, x + padding, y + padding + (isLoud ? 18 : 15) + index * rowHeight));
+}
+
+function wrapText(text, maxWidth) {
+  const rows = [];
+  let row = "";
+  for (const word of text.split(" ")) {
+    const candidate = row ? row + " " + word : word;
+    if (ctx.measureText(candidate).width > maxWidth && row) { rows.push(row); row = word; } else row = candidate;
+  }
+  if (row) rows.push(row);
+  return rows;
+}
+
+// ---------- sound (off until you press S; browsers block audio before a key press) ----------
+let audioContext = null;
+function playNotes(notes, wave) {
+  if (!isSoundOn) return;
+  audioContext ||= new AudioContext();
+  if (audioContext.state === "suspended") audioContext.resume();
+  let startAt = audioContext.currentTime;
+  for (const [frequency, durationSeconds] of notes) {
+    const oscillator = audioContext.createOscillator(), gain = audioContext.createGain();
+    oscillator.type = wave; oscillator.frequency.setValueAtTime(frequency, startAt);
+    if (wave === "square") oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.6, startAt + durationSeconds);
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(0.15, startAt + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + durationSeconds);
+    oscillator.connect(gain).connect(audioContext.destination);
+    oscillator.start(startAt); oscillator.stop(startAt + durationSeconds + 0.02);
+    startAt += durationSeconds * 0.9;
+  }
+}
+const playWoof = () => playNotes([[260, 0.12], [200, 0.18]], "square");
+const playDing = () => playNotes([[880, 0.15], [1320, 0.3]], "sine");
+const playFanfare = () => playNotes([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.4]], "triangle");
+const playBonk = () => playNotes([[160, 0.25]], "sawtooth");
+
+// ---------- reacting to what happened ----------
+function nameOf(fleaId) { return fleas.find(flea => flea.id === fleaId)?.name || fleaActors.get(fleaId)?.flea?.name || fleaId; }
+
+function playEvent(event) {
+  const actor = fleaActors.get(event.flea);
+  const now = performance.now();
+  const screen = actor?.screen || { x: dogX, y: dogY - 200 };
+  const name = nameOf(event.flea);
+  if (actor && event.kind === "arrived") actor.animation = { kind: "arrive", start: now };
+  if (actor && event.kind === "started") { actor.animation = { kind: "hop", start: now }; floatText(screen, phrases.letsGo, "#3aa35b"); }
+  if (event.kind === "finished") {
+    if (actor) actor.animation = { kind: "flip", start: now };
+    burstSparkles(screen); floatText(screen, phrases.done, "#3b82c4"); playDing();
+    sayDog(phrases.dogFinished(name), 5000, false);
+  }
+  const stuckReason = stuckReasonOf(fleas.find(flea => flea.id === event.flea));
+  if (event.kind === "stuck") { sayDog(phrases.dogBark(name, stuckReason.bark), 6000, true); playWoof(); }
+  if (event.kind === "pr") {
+    if (actor) { actor.animation = { kind: "party", start: now }; actor.boneUntil = now + 15000; }
+    if (isWinter()) launchFireworksAbove(screen); else burstConfetti(screen); // in the holidays every PR gets a salute
+    floatText(screen, phrases.plusPullRequest, "#c4569b"); playFanfare();
+    tailBoostUntil = now + 8000;
+    sayDog(phrases.dogPullRequest(name), 6000, false);
+  }
+  if (actor && event.kind === "error") { actor.animation = { kind: "dizzy", start: now }; floatText(screen, phrases.oops, "#b0412e"); playBonk(); }
+  if (["finished", "stuck", "pr"].includes(event.kind)) addLogRow(name, event.kind === "pr" ? phrases.logPullRequest : event.kind === "stuck" ? stuckReason.says : phrases.logFinished, "event");
+}
+
+function sneeze(now) {
+  sayDog(phrases.sneeze, 1500, true);
+  for (const [, actor] of fleaActors) {
+    if (actor.flea?.state === "idle" && !actor.animation) actor.animation = { kind: "hop", start: now, delay: Math.random() * 300 };
+  }
+}
+
+// ---------- dialogue ----------
+function addLogRow(speakerName, text, kind, target) {
+  const row = document.createElement("div");
+  row.className = "line";
+  const speaker = document.createElement("b");
+  speaker.textContent = speakerName;
+  const kindBadge = document.createElement("span");
+  kindBadge.className = "kind " + kind;
+  kindBadge.textContent = phrases.kinds[kind] || kind;
+  row.append(speaker, document.createTextNode(target ? ` → ${target}` : ""), kindBadge, document.createElement("br"), document.createTextNode(text));
+  linesBox.append(row);
+  while (linesBox.children.length > shownLogLineCount) linesBox.firstChild.remove();
+}
+
+function advanceDialogue(now) {
+  if (currentLine && now < currentLine.shownUntil) return;
+  currentLine = null;
+  const line = pendingLines.shift();
+  if (!line) return;
+  currentLine = { line, shownUntil: now + Math.max(4500, line.text.length * 65) };
+  addLogRow(nameOf(line.speaker), line.text, line.kind, line.to ? nameOf(line.to) : "");
+  const speaker = fleaActors.get(line.speaker);
+  if (speaker && !speaker.animation) speaker.animation = { kind: "hop", start: now };
+}
+
+// ---------- panel ----------
+function renderPanel(circusState) {
+  const counts = { working: 0, fresh: 0, stuck: 0, idle: 0 };
+  for (const flea of fleas) counts[flea.state] = (counts[flea.state] || 0) + 1;
+  const sleeperCount = fleas.filter(isInDoghouse).length;
+  census.textContent = phrases.census({ total: fleas.length, working: counts.working, lounging: counts.idle - sleeperCount, sleeping: sleeperCount })
+    + (!circusState.isBanterEnabled ? phrases.talkOff : circusState.banterPause ? phrases.talkPaused(phrases.pauseReasons[circusState.banterPause] || circusState.banterPause) : "")
+    + (circusState.isDemo ? phrases.demoCensus : circusState.hookEventCount ? "" : phrases.noHookEvents);
+  const waitingFleas = fleas.filter(flea => flea.state === "fresh" || flea.state === "stuck")
+    .sort((first, second) => (second.state === "stuck") - (first.state === "stuck") || second.waitingMinutes - first.waitingMinutes);
+  const longestWait = Math.max(0, ...waitingFleas.map(flea => flea.waitingMinutes));
+  const totalCost = fleas.reduce((sum, flea) => sum + flea.costUsd, 0);
+  const errorCount = fleas.reduce((sum, flea) => sum + flea.recentErrorCount, 0);
+  const tiles = [
+    [phrases.tileWaiting, waitingFleas.length ? `${waitingFleas.length} · ${phrases.minutesShort(longestWait)}` : "0", waitingFleas.length > 0],
+    [phrases.tilePullRequests, String(circusState.pullRequestsToday.length), false],
+    [phrases.tileSpent, `$${totalCost.toFixed(2)}`, false],
+    [phrases.tileErrors, String(errorCount), errorCount >= 5],
+  ];
+  scoreBox.replaceChildren(...tiles.map(([label, value, isAlarm]) => {
+    const tile = document.createElement("div");
+    tile.className = "tile" + (isAlarm ? " alarm" : "");
+    const big = document.createElement("div"); big.className = "big"; big.textContent = value;
+    const caption = document.createElement("div"); caption.className = "label"; caption.textContent = label;
+    tile.append(big, caption);
+    return tile;
+  }));
+  needsList.replaceChildren(...(waitingFleas.length ? waitingFleas.map(flea => {
+    const row = document.createElement("div");
+    row.className = "need " + flea.state;
+    row.textContent = `${flea.state === "stuck" ? stuckReasonOf(flea).icon : "✅"} ${flea.name} · ${phrases.minutesShort(flea.waitingMinutes)} · ${flea.project}`;
+    const why = document.createElement("span"); why.className = "why"; why.textContent = flea.activity || flea.summary;
+    row.append(why);
+    row.addEventListener("click", () => { selectedFleaId = flea.id; showDetails(flea.id); });
+    if (flea.pane) {
+      const jumpButton = element("button", { className: "jump", textContent: "🎯", title: phrases.jumpToPaneTitle });
+      jumpButton.addEventListener("click", event => { event.stopPropagation(); jumpTo(flea.id); });
+      row.prepend(jumpButton);
+    }
+    return row;
+  }) : [Object.assign(document.createElement("div"), { className: "sub", textContent: phrases.nobodyWaiting })]));
+  if (shownCostUsd !== null && totalCost > shownCostUsd + 0.05) dropCoins(Math.min(12, Math.ceil((totalCost - shownCostUsd) * 4)));
+  shownCostUsd = totalCost;
+}
+
+// ---------- acting on a flea: jump to its pane, reply, answer its question ----------
+const actionToken = "__FLEA_ACTION_TOKEN__"; // the server fills this in; it guards every action
+
+async function callAction(path, body) {
+  try {
+    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Flea-Token": actionToken }, body: JSON.stringify(body) });
+    if (response.status === 403) return { error: { key: "refusedReload" } };
+    return await response.json();
+  } catch (error) {
+    return { error: { key: "unreachable" } };
+  }
+}
+
+function element(tag, properties = {}, children = []) {
+  const created = Object.assign(document.createElement(tag), properties);
+  created.append(...children);
+  return created;
+}
+
+let detailsFleaId = null; // whose action controls are built; rebuilt only when the selection changes
+const detailsInfo = element("div");
+const detailsActions = element("div", { className: "actions" });
+detailsBox.append(detailsInfo, detailsActions);
+
+function showDetails(fleaId) {
+  const flea = fleas.find(candidate => candidate.id === fleaId);
+  if (!flea) { closeDetails(); return; }
+  renderDetailsInfo(flea);
+  if (detailsFleaId !== fleaId) { detailsFleaId = fleaId; renderDetailsActions(flea); }
+  detailsBox.style.display = "block";
+}
+
+// The doghouse list: every long-idle flea, newest first; clicking one opens its usual panel.
+function showDoghouse() {
+  isDoghouseShown = true;
+  selectedFleaId = null;
+  detailsFleaId = null;
+  const sleepers = fleas.filter(isInDoghouse).sort((first, second) => first.idleMinutes - second.idleMinutes);
+  const closeButton = element("button", { className: "close", textContent: "×", title: phrases.closeTitle });
+  closeButton.addEventListener("click", closeDetails);
+  const rows = sleepers.map(flea => {
+    const row = element("button", { className: "sleeper", textContent: phrases.sleeperRow(flea.name, flea.project, formatIdle(flea.idleMinutes)) });
+    row.addEventListener("click", () => { isDoghouseShown = false; selectedFleaId = flea.id; showDetails(flea.id); });
+    return row;
+  });
+  detailsInfo.replaceChildren(
+    closeButton,
+    element("h2", { textContent: phrases.doghouseTitle(sleepers.length) }),
+    element("div", { className: "row", textContent: phrases.doghouseExplained(doghouseAfterMinutes) }),
+    ...rows,
+  );
+  detailsActions.replaceChildren();
+  detailsBox.style.display = "block";
+}
+
+function closeDetails() {
+  isDoghouseShown = false;
+  detailsBox.style.display = "none";
+  selectedFleaId = null;
+  detailsFleaId = null;
+}
+
+function renderDetailsInfo(flea) {
+  const closeButton = element("button", { className: "close", textContent: "×", title: phrases.closeTitle });
+  closeButton.addEventListener("click", closeDetails);
+  const labels = phrases.detailLabels;
+  const rows = [
+    [labels.state, (phrases.states[flea.state] || flea.state) + (flea.state === "stuck" ? ` (${stuckReasonOf(flea).says})` : "")
+      + (flea.waitingMinutes ? phrases.waitingMinutes(flea.waitingMinutes) : flea.state === "idle" ? phrases.idleMinutes(flea.idleMinutes) : "")],
+    [labels.personality, flea.personality?.[pageLanguage] || "—"], [labels.repo, flea.project], [labels.doing, flea.activity || "—"], [labels.summary, flea.summary || "—"],
+    [labels.spent, `$${flea.costUsd}`], [labels.errors, String(flea.recentErrorCount)],
+    [labels.context, flea.contextPercent === null ? "—" : `${flea.contextPercent}%`],
+    [labels.pane, flea.pane || phrases.notInHerdr], [labels.session, flea.id],
+  ];
+  detailsInfo.replaceChildren(
+    closeButton,
+    element("h2", { textContent: flea.name }),
+    ...rows.map(([label, text]) => element("div", { className: "row" }, [label + ": ", element("span", { textContent: text })])),
+    ...flea.pullRequests.map(pullRequest => element("div", { className: "row" }, [labels.pullRequest + ": ", element("a", { href: pullRequest, target: "_blank", textContent: pullRequest })])),
+  );
+}
+
+function renderDetailsActions(flea) {
+  if (!flea.pane) {
+    detailsActions.replaceChildren(element("div", { className: "note", textContent: phrases.unreachableNote }));
+    return;
+  }
+  const status = element("div", { className: "status" });
+  const showStatus = result => {
+    status.className = "status " + (result.error ? "bad" : "good");
+    status.textContent = describeNotice(result.error || result.message);
+  };
+  const jumpButton = element("button", { textContent: phrases.jumpButton });
+  jumpButton.addEventListener("click", async () => showStatus(await callAction("/api/jump", { flea: flea.id })));
+
+  const replyBox = element("textarea", { placeholder: phrases.replyPlaceholder(flea.name), rows: 3 });
+  const interruptBox = element("input", { type: "checkbox" });
+  const sendButton = element("button", { textContent: phrases.sendButton, className: "primary" });
+  const sendReply = async () => {
+    if (!replyBox.value.trim()) return;
+    sendButton.disabled = true; status.className = "status"; status.textContent = phrases.sending;
+    const result = await callAction("/api/reply", { flea: flea.id, text: replyBox.value, interrupt: interruptBox.checked });
+    sendButton.disabled = false;
+    showStatus(result);
+    if (!result.error) { replyBox.value = ""; celebrateDelivery(flea.id); }
+  };
+  sendButton.addEventListener("click", sendReply);
+  replyBox.addEventListener("keydown", event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) sendReply(); });
+
+  const menuArea = element("div", { className: "menu" });
+  const menuButton = element("button", { textContent: phrases.questionButton });
+  const loadMenu = async () => {
+    menuArea.textContent = phrases.readingQuestion;
+    const result = await callAction("/api/menu", { flea: flea.id });
+    if (result.error) { menuArea.replaceChildren(element("div", { className: "note", textContent: describeNotice(result.error) })); return; }
+    menuArea.replaceChildren(...result.options.map(option => {
+      const optionButton = element("button", { className: "option", textContent: `${option.number}. ${option.label}` });
+      optionButton.addEventListener("click", async () => {
+        menuArea.querySelectorAll("button").forEach(button => { button.disabled = true; });
+        const answer = await callAction("/api/answer", { flea: flea.id, option: option.number });
+        showStatus(answer);
+        if (!answer.error) { menuArea.replaceChildren(); celebrateDelivery(flea.id); }
+        else menuArea.querySelectorAll("button").forEach(button => { button.disabled = false; });
+      });
+      return optionButton;
+    }));
+  };
+  menuButton.addEventListener("click", loadMenu);
+
+  detailsActions.replaceChildren(
+    element("div", { className: "buttons" }, [jumpButton, menuButton]),
+    menuArea,
+    replyBox,
+    element("div", { className: "buttons" }, [
+      element("label", { className: "interrupt", title: phrases.interruptTitle }, [interruptBox, phrases.interrupt]),
+      sendButton,
+    ]),
+    status,
+  );
+  if (flea.state === "stuck") loadMenu();
+}
+
+function celebrateDelivery(fleaId) {
+  const actor = fleaActors.get(fleaId);
+  if (!actor?.screen) return;
+  actor.animation = { kind: "hop", start: performance.now() };
+  floatText(actor.screen, phrases.gotIt, "#3b82c4");
+  playDing();
+}
+
+async function jumpTo(fleaId) {
+  const result = await callAction("/api/jump", { flea: fleaId });
+  const actor = fleaActors.get(fleaId);
+  if (actor?.screen) floatText(actor.screen, result.error ? phrases.cantReach : "🎯", result.error ? "#b0412e" : "#3b82c4");
+}
+
+async function pollState() {
+  try {
+    const response = await fetch(`/state?lang=${pageLanguage}`, { cache: "no-store" }); // the talk follows the page's language
+    const circusState = await response.json();
+    fleas = circusState.fleas;
+    if (!forcedTheme) theme = parsePageTheme(circusState.theme) || "none"; // a page left open past Jan 10 drops the snow
+    const isFirstPoll = lastSeenEventId < 0;
+    const newestEventId = Math.max(0, ...circusState.events.map(event => event.id));
+    if (!isFirstPoll) for (const event of circusState.events) if (event.id > lastSeenEventId) playEvent(event);
+    lastSeenEventId = newestEventId;
+    for (const line of circusState.lines) {
+      if (line.id > lastSeenLineId) { if (!isFirstPoll || line.id > (circusState.lines.at(-1)?.id || 0) - 3) pendingLines.push(line); lastSeenLineId = line.id; }
+    }
+    if (fleas.some(flea => flea.state === "working")) lastWorkSeenAt = performance.now();
+    errorBox.textContent = circusState.banterError ? phrases.talkError + circusState.banterError : "";
+    renderPanel(circusState);
+    if (selectedFleaId) showDetails(selectedFleaId);
+    else if (isDoghouseShown) showDoghouse();
+  } catch (error) {
+    census.textContent = phrases.serverUnreachable;
+  }
+}
+
+// Remembered per browser only; the page works the same when storage is blocked.
+function readPreferences() {
+  try { return JSON.parse(localStorage.getItem("fleaCircusPreferences") || "{}"); } catch { return {}; }
+}
+function savePreferences() {
+  try { localStorage.setItem("fleaCircusPreferences", JSON.stringify({ isSoundOn, isPanelShown })); } catch {}
+}
+
+function setSound(shouldPlay) {
+  isSoundOn = shouldPlay;
+  savePreferences();
+  renderHint();
+  playDing(); // also creates and unlocks the audio inside this click or key press
+}
+
+function togglePanel() {
+  isPanelShown = !isPanelShown;
+  document.getElementById("log").classList.toggle("hidden", !isPanelShown);
+  savePreferences();
+  resizeCanvas();
+  renderHint();
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+
+document.getElementById("soundButton").addEventListener("click", () => setSound(!isSoundOn));
+document.getElementById("wrappedButton").addEventListener("click", toggleWrapped);
+document.getElementById("panelButton").addEventListener("click", togglePanel);
+document.getElementById("fullscreenButton").addEventListener("click", toggleFullscreen);
+document.addEventListener("fullscreenchange", renderHint);
+// Sound was on last time: turn it back on at the first click or key press, the earliest moment allowed.
+if (wantsSoundFromLastVisit) {
+  const restoreSound = () => { if (!isSoundOn) setSound(true); };
+  addEventListener("pointerdown", restoreSound, { once: true });
+  addEventListener("keydown", restoreSound, { once: true });
+}
+
+function renderHint() {
+  const soundButton = document.getElementById("soundButton");
+  soundButton.textContent = isSoundOn ? phrases.soundOn : wantsSoundFromLastVisit ? phrases.clickToUnmute : phrases.soundOff;
+  soundButton.classList.toggle("on", isSoundOn);
+  document.getElementById("panelButton").classList.toggle("on", isPanelShown);
+  document.getElementById("fullscreenButton").textContent = document.fullscreenElement ? phrases.exitFullscreen : phrases.fullscreen;
+  hintBox.textContent = phrases.hint;
+}
+
+canvas.addEventListener("click", event => {
+  let closestId = null, closestDistance = 40;
+  for (const [fleaId, actor] of fleaActors) {
+    if (!actor.screen || actor.isGhost || actor.isInsideDoghouse) continue;
+    const distance = Math.hypot(actor.screen.x - event.clientX, actor.screen.y - event.clientY);
+    if (distance < closestDistance) { closestDistance = distance; closestId = fleaId; }
+  }
+  if (!closestId && isOnDoghouse(event)) { showDoghouse(); return; }
+  selectedFleaId = closestId;
+  if (closestId) showDetails(closestId); else closeDetails();
+});
+canvas.addEventListener("dblclick", () => { if (selectedFleaId) jumpTo(selectedFleaId); });
+addEventListener("keydown", event => {
+  if (event.target.closest?.("textarea, input")) return; // typing a reply must not trigger shortcuts
+  if (event.key === "Escape") { if (isWrappedShown) closeWrapped(); else closeDetails(); return; }
+  const key = event.key.toLowerCase();
+  if (key === "f") toggleFullscreen();
+  if (key === "s") setSound(!isSoundOn);
+  if (key === "p") togglePanel();
+  if (key === "t") runTestShow();
+  if (key === "n") playNewYearShow(newYear.year);
+  if (key === "w") toggleWrapped();
+});
+
+// T: play every animation once on random fleas, so you can see them without waiting for real events.
+function runTestShow() {
+  const ids = fleas.map(flea => flea.id);
+  if (!ids.length) return;
+  const pick = () => ids[Math.floor(Math.random() * ids.length)];
+  ["finished", "pr", "error", "stuck", "started"].forEach((kind, index) =>
+    setTimeout(() => playEvent({ kind, flea: pick(), detail: "test" }), index * 2500));
+  setTimeout(() => sneeze(performance.now()), 13000);
+}
+
+function frame(time) {
+  requestAnimationFrame(frame);
+  const elapsedMs = time - lastFrameAt;
+  if (elapsedMs < pickFrameIntervalMs(time) - 2) return;
+  const ticks = Math.min(6, Math.max(1, Math.round(elapsedMs / tickMs))); // capped: a hidden tab must not jump ahead
+  lastFrameAt = time;
+  if (time - lastScratchStart > scratchIntervalMs && fleas.some(flea => flea.state === "working")) lastScratchStart = time;
+  if (time > nextSneezeAt) { if (!isDogAsleep(time)) sneeze(time); nextSneezeAt = time + sneezeEveryMs[0] + Math.random() * (sneezeEveryMs[1] - sneezeEveryMs[0]); }
+  if (Math.random() < 0.004) blinkUntil = time + 140;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  paintBackdropIfChanged(time);
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  drawBowl();
+  drawDoghouse(time);
+  drawDog(time);
+  updateActors(time, ticks);
+  for (let tick = 0; tick < ticks; tick++) stepEffects();
+  for (const [, actor] of fleaActors) drawFlea(actor, time);
+  drawEffects();
+  if (isWinter()) { stepSnow(ticks); drawSnow(time); }
+  advanceDialogue(time);
+  isSceneBusy = checkSceneBusy(time);
+  if (dogBubble && time < dogBubble.until) drawBubble(toScreen({ x: -430, y: isWinter() ? -350 : -270 }), dogBubble.text, dogBubble.isBark); // above the Santa hat
+  else if (currentLine) { const speaker = fleaActors.get(currentLine.line.speaker); if (speaker?.screen) drawBubble(speaker.screen, currentLine.line.text, false); }
+  if (!fleas.length) {
+    ctx.fillStyle = "#2b2420"; ctx.font = "20px 'Comic Sans MS', system-ui"; ctx.textAlign = "center";
+    ctx.fillText(phrases.noFleas, dogX, dogY - 330 * dogScale);
+  }
+}
+
+document.getElementById("log").classList.toggle("hidden", !isPanelShown);
+renderHint();
+renderCountdown();
+setInterval(renderCountdown, 1000);
+pollState();
+setInterval(pollState, pollIntervalMs);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
